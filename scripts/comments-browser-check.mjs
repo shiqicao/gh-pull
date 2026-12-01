@@ -67,7 +67,11 @@ test('quick comments preserve drafts, post explicitly, keep thread counts and re
   assert.match(await trigger.getAttribute('data-tooltip'), /4 total comments/);
   await trigger.click(); assert.equal(await field.inputValue(), '');
   await page.setViewportSize({ width: 320, height: 700 });
-  const box = await dialog.boundingBox(); assert.ok(box.x >= 0 && box.x + box.width <= 320);
+  // A viewport resize is delivered asynchronously; check the repositioned panel.
+  await page.waitForFunction(() => {
+    const box = document.querySelector('.comment-popover:popover-open')?.getBoundingClientRect();
+    return innerWidth === 320 && box && box.left >= 0 && box.right <= innerWidth;
+  });
   if (process.env.GH_PULL_SCREENSHOTS) await page.screenshot({ path: '/tmp/gh-pull-quick-comment-preview.png' });
   assert.deepEqual(errors, []);
 });

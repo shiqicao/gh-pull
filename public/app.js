@@ -8,14 +8,14 @@ import { actionButton, formField, formError, formActions } from './controls.js';
 import { html, render as renderTemplate, repeat, nothing } from './vendor/lit-html.js';
 import { githubUrl, usernameLink, repositoryLink } from './templates.js';
 import { renderRow } from './row.js';
-import { drawDependencies } from './dependencies.js';
+import { stackIndex, stackRows } from './dependencies.js';
 import { createPollingSchedule, createBackgroundRefresh, pendingPulls } from './polling.js';
 import { createViewedStore, createGroupStateStore, createLatestRequest, mergePullPages, createMergedStore, createPendingChanges } from './state.js';
 import { createIssuePopover } from './issues.js';
 import { createLifecycleControls } from './lifecycle.js';
 import { createReviewControls } from './reviews.js';
 import { element, icon, clipboardFeedback, observeStickyTop } from './ui.js';
-import { assignNameColors, NAME_COLOR_COUNT, dependencyLanes, groupPulls, labels, isOwn, mergeLabels, mergeMethodLabels } from './model.js';
+import { assignNameColors, NAME_COLOR_COUNT, groupPulls, labels, isOwn, mergeLabels, mergeMethodLabels } from './model.js';
 import { queryFromParams, queryPresets, setQueryPreset, normalizeQuery, queryError, matchesQueryState } from './query.js';
 
 const $ = id => document.getElementById(id);
@@ -347,7 +347,28 @@ function titleEditor(pr) {
 // Row containers survive regrouping; Lit owns and diffs everything inside.
 const rowElements = new Map();
 const groupCache = new Map();
-const rowContext = () => ({ groupBy: $('group').value, viewedStore, markViewed, viewerLogin, draftChanges, merges, titleEdits,
+let indexedItems, index, highlightedKey, flashTimer, flashing;
+function highlight(key) {
+  highlightedKey = key;
+  for (const { entry, node } of rowElements.values()) entry.classList.toggle('stack-lit', !!node.highlight && node.stackKey === key);
+}
+for (const type of ['pointerover', 'focusin', 'pointerout', 'focusout']) $('results').addEventListener(type, event => {
+  const target = type.endsWith('out') ? event.relatedTarget : event.target;
+  const row = target?.closest?.('.dependency-node');
+  const key = row?.dataset.stackKey;
+  if (highlightedKey !== key) highlight(key);
+});
+function jump(id) {
+  const entry = rowElements.get(id)?.entry;
+  if (!entry?.isConnected) return;
+  entry.closest('details').open = true;
+  entry.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+  entry.querySelector('.pr-title')?.focus({ preventScroll: true });
+  clearTimeout(flashTimer); flashing?.classList.remove('stack-flash');
+  flashing = entry; entry.classList.add('stack-flash');
+  flashTimer = setTimeout(() => { entry.classList.remove('stack-flash'); flashing = null; }, 1600);
+}
+const rowContext = () => ({ jump, groupBy: $('group').value, viewedStore, markViewed, viewerLogin, draftChanges, merges, titleEdits,
   changeDraftStatus, render, focusTitleControl, createMergeAction, issuePopover, titleEditor, commentControl: commentControls.button, reviewControl: reviewControls.button, reviewerManager: reviewerManager.button, lifecycleControl: lifecycleControls.button, savingPull, nameColors });
 function renderEditorRow(id) {
   const row = rowElements.get(id);
@@ -371,7 +392,10 @@ function place(parent, child, before) {
 }
 
 function render() {
-  const { count, groups } = groupPulls(items, { group: $('group').value, sort: queryPresets(appliedQuery).sort === 'review' ? 'review' : 'query' });
+  if (indexedItems !== items) { index = stackIndex(items); indexedItems = items; }
+  const gutter = [...index.values()].some(n => n.parent || n.missing) ? 64 : 0;
+  document.body.classList.toggle('stack-layout', !!gutter);
+  const { count, groups } = groupPulls(items, { group: $('group').value, sort: ['review', 'updated', 'created', 'oldest'].includes($('sort').value) ? $('sort').value : 'query' });
   updateSummary();
   const focused = document.activeElement;
   const selection = typeof focused?.selectionStart === 'number' ? [focused.selectionStart, focused.selectionEnd, focused.selectionDirection] : null;
@@ -390,41 +414,31 @@ function render() {
       });
       const heading = element('summary'), list = element('ul', undefined, 'pr-list');
       section.append(heading, list);
-      group = { section, heading, list, clear: () => {} };
+      group = { section, heading, list };
       groupCache.set(key, group);
     }
     const { section, heading, list } = group;
     place(results, section, nextSection);
     nextSection = section.nextElementSibling;
     renderTemplate(html`${$('group').value === 'repo' ? repositoryLink(name)
-      : $('group').value === 'author' ? usernameLink(name, 'group-author', nameColors[name.toLowerCase()] * 360 / NAME_COLOR_COUNT) : labels[name] ?? name} (${prs.length})`, heading);
-    const graph = dependencyLanes(prs, { allItems: items, sort: queryPresets(appliedQuery).sort });
-    list.classList.toggle('has-dependency-lanes', Boolean(graph.gutter));
-    if (graph.gutter) list.style.setProperty('--lane-gutter', `${graph.gutter}px`);
-    else list.style.removeProperty('--lane-gutter');
-    // Lit repeat owns ordering. Restore focus if a browser drops it while
-    // moving a keyed range (including the native popover trigger).
-    const entries = graph.rows.map(node => {
+      : $('group').value === 'author' ? usernameLink(name, 'group-author', nameColors[name.toLowerCase()] * 360 / NAME_COLOR_COUNT) : labels[name] ?? name} <span class="group-count">(${prs.length})</span>`, heading);
+    list.classList.toggle('has-dependency-lanes', !!gutter);
+    const entries = stackRows(prs, index).map(node => {
       const entry = rowElements.get(node.pr.id)?.entry ?? element('li', undefined, 'dependency-node');
-      rowElements.set(node.pr.id, { entry, node, gutter: graph.gutter });
+      entry.dataset.stackKey = node.stackKey;
+      entry.classList.toggle('stack-lit', !!node.highlight && node.stackKey === highlightedKey);
+      rowElements.set(node.pr.id, { entry, node, gutter });
       activeRows.add(node.pr.id);
-      renderTemplate(renderRow(node, graph.gutter, ctx), entry);
+      renderTemplate(renderRow(node, gutter, ctx), entry);
       return { id: node.pr.id, entry };
     });
     renderTemplate(repeat(entries, row => row.id, row => row.entry), list);
-    const graphKey = JSON.stringify([graph.gutter, graph.rows.map(n =>
-      [n.pr.id, n.lane, n.parentIndex, n.nodeStatus, n.externalParent, n.unloadedBase])]);
-    if (group.graphKey !== graphKey) {
-      group.clear();
-      group.clear = graph.gutter ? drawDependencies([{ list, graph }]) : () => {};
-      group.graphKey = graphKey;
-    }
   }
   for (const [id, { entry }] of rowElements) if (!activeRows.has(id)) {
     renderTemplate(nothing, entry); entry.remove(); rowElements.delete(id);
   }
   for (const [key, group] of groupCache) if (!activeGroups.has(key)) {
-    group.clear(); group.section.remove(); groupCache.delete(key);
+    group.section.remove(); groupCache.delete(key);
   }
   if (issuePopover.isOpen && !activeRows.has(issuePopover.pullId)) issuePopover.close();
   if (focused?.isConnected && document.activeElement !== focused) {
@@ -441,6 +455,17 @@ function render() {
   updateRefreshButton();
 }
 
+async function resolveParents(params, request, viewer) {
+  try {
+    const res = await apiFetch(`/api/pulls?${params}`, { signal: AbortSignal.any([request.signal, AbortSignal.timeout(35000)]) });
+    if (!res.ok) return;
+    const data = await res.json();
+    if (!loads.isCurrent(request) || viewer !== viewerLogin || data.viewer !== viewer) return;
+    const byId = new Map(data.items.map(p => [p.id,p]));
+    items = items.map(p => byId.get(p.id)?.baseBranch === p.baseBranch && byId.has(p.id) ? mergedStore.reconcile({ ...p, ...byId.get(p.id) }) : p);
+    render();
+  } catch { /* Unknown bases stay navigable without delaying results. */ }
+}
 async function load({ append = false, refresh = false, background = false } = {}) {
   if (!authenticated || !queryEditor) return;
   if (queryError(appliedQuery)) {
@@ -468,10 +493,12 @@ async function load({ append = false, refresh = false, background = false } = {}
   if (refresh && !background) query.set('refresh', '1');
   try {
     let data, fetchedItems = [], pages = 0;
+    const parentPages = [];
     do {
       const response = await apiFetch(`/api/pulls?${query}`, { signal: AbortSignal.any([request.signal, AbortSignal.timeout(35_000)]) });
       data = await response.json();
       if (!response.ok) throw responseError(response, data, 'Could not load pull requests.');
+      if (data.deferredParents) { const params = new URLSearchParams(query); params.delete('refresh'); params.set('parents','1'); parentPages.push(params); }
       fetchedItems.push(...data.items); pages++;
       if (!refresh || pages >= loadedPages || !data.pageInfo.hasNextPage) break;
       query.set('cursor', data.pageInfo.endCursor);
@@ -480,7 +507,7 @@ async function load({ append = false, refresh = false, background = false } = {}
     if (!loads.isCurrent(request)) return;
     if (viewedStore.selectAccount(data.viewer)) {
       groupState.selectAccount(data.viewer);
-      for (const group of groupCache.values()) { group.clear(); group.section.remove(); }
+      for (const group of groupCache.values()) group.section.remove();
       groupCache.clear();
       queryEditor?.clearRepositoryCache();
       issuePopover.close(); reviewerManager.reset(); reviewControls.reset(); lifecycleControls.reset(); commentControls.reset();
@@ -513,6 +540,9 @@ async function load({ append = false, refresh = false, background = false } = {}
     if (viewerLogin && viewerLogin !== data.viewer) savedViews?.reset({ reload: true });
     viewerLogin = data.viewer;
     items = mergePullPages(items, data.items, append);
+    const complete = !data.pageInfo.hasNextPage && !data.limited;
+    items = items.map(p => ({ ...p, dependencySearchComplete: complete }));
+    for (const params of parentPages) void resolveParents(params, request, data.viewer);
     for (const pr of data.items) {
       const previous = mergeErrorsToClear.get(pr.id);
       if (previous && merges.get(pr.id) === previous) merges.delete(pr.id);

@@ -179,9 +179,16 @@ async function handleList(url, activeList, cache, send) {
     catch (error) { return send(400, { error: error.message }); }
   }
   const key = `list:${JSON.stringify(query === undefined ? [scope, state, cursor] : ['query', query, cursor])}`;
-  return send(200, await cachedRequest(cache, key,
-    () => activeList(query === undefined ? { scope, state, cursor } : { query, cursor }),
-    { ttl: 25_000, force: url.searchParams.get('refresh') === '1' }));
+  const options = query === undefined ? { scope, state, cursor } : { query, cursor };
+  if (activeList.dependencyParents) options.deferParents = true;
+  const page = await cachedRequest(cache, key, () => activeList(options),
+    { ttl: 25_000, force: url.searchParams.get('refresh') === '1' });
+  if (!activeList.dependencyParents) return send(200, page);
+  if (url.searchParams.has('parents')) {
+    const resolved = await activeList.dependencyParents(page.items);
+    return send(200, { viewer: page.viewer, items: resolved.map(({ id, baseBranch, dependencyParent, baseHasNoPull }) => ({ id, baseBranch, dependencyParent, baseHasNoPull })) });
+  }
+  return send(200, { ...page, deferredParents: page.items.some(p => ['OPEN', 'DRAFT'].includes(p.status) && !p.dependencyParent && p.baseBranch && p.baseBranch !== p.defaultBranch) });
 }
 
 async function serveAsset(url, res, send) {

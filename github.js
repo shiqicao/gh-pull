@@ -1,3 +1,4 @@
+import { headLookup } from './public/dependencies.js';
 import { createReviewThreadCounts } from './review-thread-counts.js';
 import { createReviewerManagement } from './reviewer-management.js';
 import { repositoryScope } from './public/query.js';
@@ -101,7 +102,7 @@ function dependencyQuery(batch) {
     definitions.push(`$owner${i}: String!`, `$repo${i}: String!`, `$branch${i}: String!`);
     queries.push(`p${i}: repository(owner: $owner${i}, name: $repo${i}) {
       pullRequests(headRefName: $branch${i}, states: [OPEN, CLOSED, MERGED], first: 10, orderBy: {field: UPDATED_AT, direction: DESC}) {
-        pageInfo { hasNextPage } nodes { id number state updatedAt headRefName headRepository { nameWithOwner } }
+        pageInfo { hasNextPage } nodes { id number state author { login } updatedAt baseRefName headRefName headRepository { nameWithOwner } }
       }
     }`);
   });
@@ -127,40 +128,54 @@ export function createGitHub(options = {}) {
   }
 
   const dependencyCache = new Map();
-  function cacheDependency(key, parent, prune = false) {
-    if (prune && dependencyCache.size >= 256) dependencyCache.clear();
-    dependencyCache.set(key, { until: Date.now() + 60_000, parent });
+  function cacheDependency(key, parent, noPull = false) {
+    if (dependencyCache.size >= 256 && !dependencyCache.has(key)) dependencyCache.delete(dependencyCache.keys().next().value);
+    dependencyCache.set(key, { until: Date.now() + 60_000, parent, noPull });
   }
-  async function normalizeAll(nodes, viewer) {
-    return withDependencyParents(nodes.filter(pr => pr?.id).map(pr => normalizePullRequest(pr, viewer)));
+  function normalizeAll(nodes, viewer, defer = false) {
+    const items = nodes.filter(pr => pr?.id).map(pr => normalizePullRequest(pr, viewer));
+    // Snapshot loaded parents so a confirmed merge/close can update a child's
+    // stub immediately, even when search is a revision behind.
+    const lookup = headLookup(items);
+    for (const p of items) {
+      const head = lookup(p.repo, p.baseBranch);
+      if (head && p.id !== head.id && p.baseBranch !== p.defaultBranch) {
+        const { id, number, status, author, updatedAt, baseBranch } = head;
+        p.dependencyParent = { id, number, status, author, updatedAt, baseBranch };
+      }
+    }
+    return defer ? items : withDependencyParents(items);
   }
   async function withDependencyParents(items) {
     const candidates = new Map();
     for (const pr of items) {
       if (!['OPEN', 'DRAFT'].includes(pr.status) || !pr.defaultBranch || !pr.baseBranch || pr.baseBranch === pr.defaultBranch) continue;
       const key = JSON.stringify([pr.repo, pr.baseBranch]);
-      candidates.set(key, pr);
+      if (!pr.dependencyParent) candidates.set(key, pr);
     }
     const missing = [...candidates].filter(([key]) => (dependencyCache.get(key)?.until ?? 0) < Date.now());
-    for (let offset = 0; offset < missing.length; offset += 20) {
-      const batch = missing.slice(offset, offset + 20), query = dependencyQuery(batch);
+    for (let offset = 0; offset < missing.length; offset += 50) {
+      const batch = missing.slice(offset, offset + 50), query = dependencyQuery(batch);
       try {
         const data = await graphql(...query);
         batch.forEach(([key, pr], i) => {
           const connection = data[`p${i}`]?.pullRequests;
           const matches = (connection?.nodes ?? []).filter(n => n.headRefName === pr.baseBranch && n.headRepository?.nameWithOwner?.toLowerCase() === pr.repo.toLowerCase());
           const open = matches.filter(n => n.state === 'OPEN');
-          const match = !connection?.pageInfo?.hasNextPage && (open.length === 1 ? open[0] : !open.length && matches.length === 1 ? matches[0] : null);
-          cacheDependency(key, match ? { id: match.id, number: match.number, status: match.state, ...(match.updatedAt ? { updatedAt: match.updatedAt } : {}) } : null, true);
+          const match = open[0] ?? (!connection?.pageInfo?.hasNextPage ? matches[0] : null);
+          cacheDependency(key, match ? { id: match.id, number: match.number, status: match.state, author: match.author?.login, baseBranch: match.baseRefName, ...(match.updatedAt ? { updatedAt: match.updatedAt } : {}) } : null, connection?.nodes?.length === 0 && !connection.pageInfo?.hasNextPage);
         });
       } catch {
         // The graph is supplementary: a lookup failure must not hide loaded PRs.
         for (const [key] of batch) cacheDependency(key, null);
       }
     }
-    return items.map(pr => ({ ...pr, dependencyParent: dependencyCache.get(JSON.stringify([pr.repo, pr.baseBranch]))?.parent ?? null }));
+    return items.map(pr => {
+      const hit = dependencyCache.get(JSON.stringify([pr.repo, pr.baseBranch]));
+      return { ...pr, dependencyParent: pr.dependencyParent ?? hit?.parent ?? null, baseHasNoPull: !!hit?.noPull };
+    });
   }
-  async function list({ scope = 'authored', state = 'open', cursor = null, query: customQuery } = {}) {
+  async function list({ scope = 'authored', state = 'open', cursor = null, query: customQuery, deferParents = false } = {}) {
     const states = { open: ['OPEN'], closed: ['CLOSED'], merged: ['MERGED'], all: ['OPEN', 'CLOSED', 'MERGED'] }[state];
     if (!states || !['authored', 'involved', 'review'].includes(scope)) throw new ApiError('Invalid filter.', 400);
     let data, connection;
@@ -188,10 +203,11 @@ export function createGitHub(options = {}) {
       total: connection.totalCount ?? connection.issueCount,
       limited: connection.issueCount > 1000,
       pageInfo: connection.pageInfo,
-      items: await normalizeAll(connection.nodes, data.viewer.login),
+      items: await normalizeAll(connection.nodes, data.viewer.login, deferParents),
     };
   }
 
+  list.dependencyParents = withDependencyParents;
   list.viewer = async () => (await graphql('query SavedViewsViewer { viewer { login } }')).viewer.login;
 
   list.repositories = async query => {

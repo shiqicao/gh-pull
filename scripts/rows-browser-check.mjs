@@ -28,16 +28,16 @@ async function fixture(t) {
   };
 }
 
-test('rows, focus and dependency canvas survive refresh and changed rows update in place', async t => {
+test('rows, focus and per-row rails survive refresh and changed rows update in place', async t => {
   const f = await fixture(t), { page } = f;
   await page.evaluate(() => {
     window.savedRow = document.querySelector('[data-pr-id="pr-1"]');
-    window.savedCanvas = document.querySelector('.dependency-connector');
+    window.savedRail = document.querySelector('.dependency-gutter');
     window.savedControl = window.savedRow.querySelector('.branch-copy');
     window.savedControl.focus();
   });
   await page.clock.fastForward(15000); await f.idle();
-  assert.equal(await page.evaluate(() => document.activeElement === window.savedControl && window.savedRow.isConnected && window.savedCanvas.isConnected), true);
+  assert.equal(await page.evaluate(() => document.activeElement === window.savedControl && window.savedRow.isConnected && window.savedRail.isConnected), true);
   f.update('pr-3', { checks: 'SUCCESS', updatedAt: '2026-02-01T00:00:00Z' });
   await page.clock.fastForward(15000); await f.idle();
   await page.waitForFunction(() => document.querySelector('[data-pr-id="pr-3"]').textContent.includes('Checks passed'));
@@ -45,7 +45,7 @@ test('rows, focus and dependency canvas survive refresh and changed rows update 
   assert.equal(await page.locator('.pr-row').first().getAttribute('data-pr-id'), 'pr-3');
   f.remove('pr-2'); await f.refresh();
   assert.equal(await page.locator('[data-pr-id="pr-2"]').count(), 0);
-  assert.equal(await page.locator('.dependency-connector').count(), 0);
+  assert.equal(await page.locator('.dependency-gutter').count(), 0);
   assert.deepEqual(f.errors, []);
 });
 
@@ -138,7 +138,7 @@ test('a focused control and active editor survive changes to their own PR', asyn
   f.update('pr-1', { title: 'Upstream title changed', checks: 'FAILURE', baseBranch: 'external-base' });
   await page.clock.fastForward(15000); await f.idle();
   assert.equal(await page.locator('[data-pr-id="pr-1"] .pr-title').textContent(), 'Upstream title changed');
-  assert.match(await page.locator('[data-pr-id="pr-1"] .dependency-chip').textContent(), /base not loaded/);
+  assert.match(await page.locator('[data-pr-id="pr-1"] .dependency-chip').textContent(), /external-base · not loaded/);
   assert.deepEqual(await page.evaluate(() => [document.activeElement === window.editor, window.editor.value, window.editor.selectionStart, window.editor.selectionEnd]), [true, 'Unsaved local title', 3, 9]);
   assert.deepEqual(f.errors, []);
 });

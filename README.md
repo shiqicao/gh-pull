@@ -16,9 +16,9 @@ Search across repositories with GitHub qualifiers and autocomplete. Save your go
 
 ### See the stack. Know what comes next.
 
-Follow branch dependencies at a glance. Connected lanes keep parent and child PRs together—even when a stack branches.
+Follow solid rails within a group, or jump between groups using the ↑ and ↓ chips. If a base PR is missing, its chip explains why and links to GitHub.
 
-![A stack of session-related PRs connected by branching dependency lanes](docs/features/stacks.png)
+![Alex’s PR group with a rail to a child, jump buttons to Maya’s and Riley’s PRs, and a merged-base link](docs/features/stacks-across-groups.png)
 
 ### Find the failure. Jump to the job.
 
