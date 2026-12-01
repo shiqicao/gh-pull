@@ -708,10 +708,9 @@ input:focus, select:focus, textarea:focus {
 /* The rail is assembled inside each row, so wrapping and collapsing don't
    require measuring another row or painting across a group header. */
 .pr-group { position: relative; }
-.has-dependency-lanes > .dependency-node { display: grid; grid-template-columns: 64px minmax(0,1fr); column-gap: 14px; background: var(--color-page); transition: background .2s; }
+.has-dependency-lanes > .dependency-node { display: grid; grid-template-columns: 64px minmax(0,1fr); column-gap: 14px; transition: background .2s; }
 .has-dependency-lanes > .dependency-node + li { border-top: 1px solid light-dark(#d1d9e0,#21262d); }
 .has-dependency-lanes .dependency-node > .pr-row { border:0; padding-inline-start:0; }
-.has-dependency-lanes :is(.stack-lit,.stack-flash) > .pr-row { background:transparent; }
 .dependency-gutter { position: relative; align-self: stretch; overflow: hidden; pointer-events: none; }
 .dependency-gutter i { position: absolute; box-sizing: border-box; }
 .stack-stem { border-left: 2px solid var(--lane-line); }
@@ -732,8 +731,8 @@ input:focus, select:focus, textarea:focus {
 .stack-more { font-size: 12px; }
 .stack-missing { border-style: dashed; color:var(--color-subtle); background:transparent; }
 .stack-missing.inactive { border:1px solid rgba(210,153,34,.45); color:light-dark(#805700,#e3b341); background:rgba(210,153,34,.08); }
-.has-dependency-lanes .stack-lit { background:light-dark(#edf5ff,#121a26); box-shadow:inset 3px 0 0 #4493f8; }
-.has-dependency-lanes .stack-flash { background:rgba(68,147,248,.22); }
+.has-dependency-lanes .stack-lit { --pr-row-background:light-dark(#edf5ff,#121a26); box-shadow:inset 3px 0 0 #4493f8; }
+.has-dependency-lanes .stack-flash { --pr-row-background:rgba(68,147,248,.22); }
 @media (prefers-reduced-motion:reduce) { .has-dependency-lanes > .dependency-node { transition:none; } }
 
 /* One split control: merge on the left, native method picker on the right. */
@@ -926,8 +925,9 @@ select:not([multiple]):not([size]) {
 .pr-column-header > :nth-child(4) { text-align: center; }
 .pr-column-header > :nth-child(n+6):nth-child(-n+8) { text-align: right; }
 .pr-row, .pr-row.has-reviewer-manager { padding: 10px 16px; min-height: 44px; row-gap: 6px; }
-.pr-row { --pr-row-background: var(--color-page); }
-.dependency-node:nth-child(even) > .pr-row { --pr-row-background: color-mix(in srgb, var(--color-page) 65%, var(--color-surface)); background: var(--pr-row-background); }
+/* Paint the stripe, highlight and flash on one surface spanning the rail and content. */
+.dependency-node { --pr-row-background: var(--color-page); background: var(--pr-row-background); }
+.dependency-node:where(:nth-child(even)) { --pr-row-background: color-mix(in srgb, var(--color-page) 65%, var(--color-surface)); }
 .pr-content, .pr-content:only-child, .title-line, .pr-row .meta { display: contents; }
 .title-line > .badge { grid-column: 1; grid-row: 1; width: 4.75rem; min-height: 24px; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 3px 8px; border: 1px solid color-mix(in srgb, currentColor 40%, transparent); border-radius: 6px; font-size: 0.75rem; white-space: nowrap; }
 .title-line > .lifecycle-action svg { flex-shrink: 0; }

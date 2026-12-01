@@ -94,6 +94,35 @@ test('artboard: reciprocal jumps, focus, highlight, group collapse, depth-first 
   assert.deepEqual(errors,[]);
 });
 
+test('hover, keyboard focus and jump flash tint the rail and content on both row parities', async t => {
+  const extra = {...items[1], id:'260', number:260, branch:'feature-260', baseBranch:'feature-255'};
+  const {page,origin} = await browserFixture(t,{list:async()=>pulls([...items,extra])});
+  await page.emulateMedia({colorScheme:'dark',reducedMotion:'reduce'});
+  await page.goto(origin+'/?group=author');
+  const odd = row(page,248), even = row(page,255);
+  await even.waitFor();
+  assert.ok(await even.evaluate(el=>el.matches(':nth-child(even)')));
+  // Inspect the actual paint layers, not the class used to request a highlight.
+  const colors = r => r.evaluate(el => {
+    const base = getComputedStyle(el).backgroundColor;
+    return ['.dependency-gutter','.pr-row'].map(selector => {
+      const color = getComputedStyle(el.querySelector(selector)).backgroundColor;
+      return color === 'rgba(0, 0, 0, 0)' ? base : color;
+    });
+  });
+  const both = () => Promise.all([colors(odd),colors(even)]);
+  const idle = await both();
+  assert.notEqual(idle[0][1], idle[1][1], 'alternating stripes before interaction');
+  const lit = 'rgb(18, 26, 38)', expected = [[lit,lit],[lit,lit]];
+  await odd.hover(); assert.deepEqual(await both(),expected);
+  await row(page,246).hover(); assert.deepEqual(await both(),idle);
+  await even.locator('.pr-title').focus(); assert.deepEqual(await both(),expected);
+  for (const [child, target, number] of [[251, odd, 248], [260, even, 255]]) {
+    await row(page,child).getByRole('button',{name:new RegExp(`Stacked on #${number} `)}).press('Enter');
+    assert.deepEqual(await colors(target),Array(2).fill('rgba(68, 147, 248, 0.22)'));
+  }
+});
+
 test('merging a loaded parent updates its child immediately and refreshes without restoring stale metadata', async t => {
   const parent = { ...scenario3a[0], canMerge: true, mergeMethod: 'SQUASH', mergeMethods: ['SQUASH'], headOid: 'a'.repeat(40) };
   const child = { ...scenario3a[1], dependencyParent: { id: parent.id, number: parent.number, status: 'OPEN' } };
