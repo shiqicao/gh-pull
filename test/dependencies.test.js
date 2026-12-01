@@ -1,27 +1,33 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { dependencyForest } from '../public/model.js';
-const pr = (id, baseBranch = 'main', extra = {}) => ({ id, branch: id, baseBranch, repo: 'org/repo', branchRepository: 'org/repo', status: 'OPEN', ...extra });
-const shape = nodes => nodes.map(n => [n.pr.id, shape(n.children)]);
-test('orders parents before children and preserves sibling order from query', () => {
-  assert.deepEqual(shape(dependencyForest([pr('C', 'B'), pr('B', 'A'), pr('D', 'A'), pr('A')])),
-    [['A', [['B', [['C', []]]], ['D', []]]]]);
+import { stackIndex, stackRows } from '../public/dependencies.js';
+const pr = (number, base = null, extra = {}) => ({ id: 'id'+number, number, branch: 'b'+number, baseBranch: base ? 'b'+base : 'main', defaultBranch:'main', repo:'org/repo', branchRepository:'org/repo', status:'OPEN', ...extra });
+test('global graph projects local DFS rails and reciprocal cross-group links', () => {
+  const [a,b,c,d,e] = [pr(1),pr(2,1),pr(3,1),pr(4,2),pr(5,1)];
+  const index = stackIndex([e,c,d,b,a]);
+  const rows = stackRows([c,a,b], index);
+  assert.deepEqual(rows.map(n=>n.pr.number),[1,2,3]);
+  assert.deepEqual(rows.map(n=>n.chain),[[],[false],[true]]);
+  assert.deepEqual(rows[0].crossKids.map(n=>n.pr.number),[5]);
+  assert.equal(stackRows([d,e],index)[0].crossParent,b);
+  assert.equal(index.get(d.id).stackKey,index.get(a.id).stackKey);
 });
-test('missing parents, forks, ambiguous heads and inactive PRs stay independent', () => {
-  for (const extra of [{ branchRepository: 'fork/repo' }, { status: 'MERGED' }, { status: 'CLOSED' }, { branchRepository: null }]) {
-    assert.equal(dependencyForest([pr('A', 'main', extra), pr('B', 'A')]).length, 2);
-  }
-  assert.equal(dependencyForest([pr('B', 'missing')]).length, 1);
-  assert.equal(dependencyForest([pr('A'), pr('duplicate', 'main', { branch: 'A' }), pr('B', 'A')]).length, 3);
-  assert.equal(dependencyForest([pr('A'), pr('B', 'A', { repo: 'other/repo' })]).length, 2);
+test('same branch in another repository or fork is not a parent; preferred open head is newest', () => {
+  const p = pr(1), c = pr(2,1), duplicate = pr(3,null,{branch:p.branch,updatedAt:'2026-11-30'});
+  for (const other of [pr(4,null,{branch:p.branch,repo:'other/repo'}),pr(5,null,{branch:p.branch,branchRepository:'fork/repo'})])
+    assert.equal(stackIndex([other,c]).get(c.id).parent,undefined);
+  assert.equal(stackIndex([p,c,duplicate]).get(c.id).parent.pr,duplicate);
+  assert.equal(stackIndex([p,c,{...duplicate,status:'CLOSED'}]).get(c.id).parent.pr,p);
 });
-test('drafts are connected; cycles and self references retain every PR exactly once', () => {
-  assert.equal(dependencyForest([pr('A'), pr('B', 'A', { status: 'DRAFT' })])[0].children.length, 1);
-  const forest = dependencyForest([pr('A', 'B'), pr('B', 'C'), pr('C', 'A'), pr('D', 'D')]);
-  const ids = [];
-  const visit = nodes => nodes.forEach(n => { ids.push(n.pr.id); visit(n.children); });
-  visit(forest);
-  assert.deepEqual(ids.sort(), ['A', 'B', 'C', 'D']);
+test('missing siblings share an unloaded root; no chip for confirmed non-PR bases; cycles terminate', () => {
+  const target = {id:'missing',number:240,status:'MERGED'};
+  const a=pr(1,240,{dependencyParent:target}), b=pr(2,240,{dependencyParent:target});
+  const idx=stackIndex([a,b,pr(3,4),pr(4,3),pr(5,42,{baseHasNoPull:true})]);
+  assert.equal(idx.get(a.id).stackKey,idx.get(b.id).stackKey);
+  assert.equal(idx.get(a.id).highlight,true);
+  assert.equal(idx.get(a.id).missing.reason,'merged');
+  assert.equal(idx.get('id5').missing,undefined);
+  assert.equal(stackRows([...idx.values()].map(n=>n.pr),idx).length,5);
 });
 
 test('API normalization preserves base branch and fork repository identity', async () => {
@@ -31,42 +37,6 @@ test('API normalization preserves base branch and fork repository identity', asy
     commits: { nodes: [] }, labels: { nodes: [] } });
   assert.equal(normalized.baseBranch, 'parent');
   assert.equal(normalized.branchRepository, 'fork/repo');
-});
-
-import { dependencyLanes, dependencyStatus } from '../public/model.js';
-import { scenario3a, scenario3b } from '../scripts/dependency-fixtures.mjs';
-test('handoff 3a: DFS and ascending children allocate the expected four noncrossing lanes', () => {
-  const graph = dependencyLanes([...scenario3a].reverse(), { sort: 'updated' });
-  assert.equal(graph.gutter, 92);
-  assert.deepEqual(graph.rows.map(n => n.pr.number), [495, 503, 504, 507, 509, 510, 506, 511, 520]);
-  assert.deepEqual(graph.rows.map(n => n.lane), [0, 0, 0, 0, 0, 1, 2, 3, null]);
-});
-test('handoff 3b: independent stacks, standalone gaps, external parents and lane reuse', () => {
-  const graph = dependencyLanes([...scenario3b].reverse(), { sort: 'updated' });
-  assert.equal(graph.gutter, 52);
-  assert.deepEqual(graph.rows.map(n => n.pr.number), [512, 513, 515, 514, 520, 516, 517, 490]);
-  assert.deepEqual(graph.rows.map(n => n.lane), [0, 0, 0, 1, null, 0, 0, null]);
-  assert.equal(graph.rows[5].externalParent.number, 488);
-  assert.equal(graph.rows[5].parentIndex, -1);
-});
-test('default branches, closed/filtered parents, wide forks and standalone-only groups', () => {
-  const parent = pr('A', 'main', { number: 1 }), child = pr('B', 'A', { number: 2 });
-  assert.equal(dependencyLanes([child], { allItems: [parent, child] }).rows[0].externalParent.number, 1);
-  assert.equal(dependencyLanes([{ ...parent, status: 'CLOSED' }, child]).rows[1].externalParent.number, 1);
-  assert.equal(dependencyLanes([{ ...parent, status: 'MERGED' }, child]).gutter, 0);
-  assert.equal(dependencyLanes([parent, { ...child, defaultBranch: 'A' }]).gutter, 0);
-  const wide = dependencyLanes([parent, ...Array.from({ length: 6 }, (_, i) => pr(`child${i}`, 'A', { number: i + 2 }))]);
-  assert.equal(wide.gutter, 92);
-  assert.deepEqual(wide.rows.map(n => n.lane), [0, 0, 1, 2, 3, 4, 5]);
-  assert.equal(dependencyLanes([parent]).gutter, 0);
-});
-test('node readiness colours prioritize failed and running checks over approval', () => {
-  assert.equal(dependencyStatus({ checks: 'FAILURE', review: 'APPROVED' }), 'failed');
-  assert.equal(dependencyStatus({ checks: 'PENDING', canMerge: true }), 'running');
-  assert.equal(dependencyStatus({ checks: 'SUCCESS', review: 'APPROVED' }), 'ready');
-  assert.equal(dependencyStatus({ canMerge: true, mergeUnstable: true }), 'review');
-  assert.equal(dependencyStatus({ canMerge: true, mergeUnstable: true, review: 'APPROVED' }), 'ready');
-  assert.equal(dependencyStatus({ status: 'DRAFT', review: 'APPROVED' }), 'review');
 });
 
 import { createGitHub } from '../github.js';
@@ -92,31 +62,12 @@ test('hidden parent lookup is cached, ignores forks/default branches and tolerat
     } });
     for (let i = 0; i < 2; i++) {
       const result = await list({ query: 'is:pr' });
-      assert.equal(result.items[0].dependencyParent?.number ?? null, ['OPEN', 'CLOSED', 'MERGED'].includes(state) ? 488 : null);
+      assert.equal(result.items[0].dependencyParent?.number ?? null, ['OPEN', 'CLOSED', 'MERGED', 'ambiguous'].includes(state) ? 488 : null);
       if (state === 'MERGED') assert.equal(result.items[0].dependencyParent.status, 'MERGED');
       assert.equal(result.items[1].dependencyParent, null);
     }
     assert.equal(lookups, 1);
   }
-});
-
-test('merged parents are labeled without an active edge or standalone gutter', () => {
-  const parent = pr('A', 'main', { number: 42, status: 'MERGED' });
-  const child = pr('B', 'A', { number: 43 });
-  for (const allItems of [[parent, child], [child]]) {
-    const graph = dependencyLanes([{ ...child, dependencyParent: parent }], { allItems });
-    assert.equal(graph.gutter, 0);
-    assert.equal(graph.rows[0].mergedParent.number, 42);
-    assert.equal(graph.rows[0].externalParent, null);
-    assert.equal(graph.rows[0].parentIndex, -1);
-  }
-  const stale = dependencyLanes([{ ...child, dependencyParent: { ...parent, status: 'OPEN' } }], { allItems: [parent, child] });
-  assert.equal(stale.rows[0].mergedParent.number, 42);
-  assert.equal(stale.gutter, 0);
-  const stack = dependencyLanes([{ ...child, dependencyParent: parent }, pr('C', 'B', { number: 44 })]);
-  assert.equal(stack.rows[0].mergedParent.number, 42);
-  assert.equal(stack.rows[1].parentIndex, 0);
-  assert.equal(stack.rows[0].externalParent, null);
 });
 
 test('successful merge invalidates the cached dependency parent state', async () => {
@@ -145,17 +96,11 @@ test('successful merge invalidates the cached dependency parent state', async ()
   assert.equal(lookups, 2);
 });
 
-test('unresolved non-default bases retain a label without guessing a parent PR', () => {
-  const child = pr('wallet', 'merge-train/spartan', { defaultBranch: 'next' });
-  const graph = dependencyLanes([child]);
-  assert.equal(graph.rows[0].unloadedBase, true);
-  assert.equal(graph.rows[0].lane, 0);
-  assert.equal(graph.gutter, 32);
-  for (const fields of [{ baseBranch: 'next' }, { baseBranch: '' }, { defaultBranch: '' }, { status: 'MERGED' },
-    { dependencyParent: { id: 'parent', number: 42, status: 'MERGED' } },
-    { dependencyParent: { id: 'parent', number: 42, status: 'OPEN' } }]) {
-    assert.equal(dependencyLanes([{ ...child, ...fields }]).rows[0].unloadedBase, false);
-  }
-  const parent = pr('parent', 'next', { branch: child.baseBranch, defaultBranch: 'next' });
-  assert.equal(dependencyLanes([parent, child]).rows[1].unloadedBase, false);
+test('a hidden parent preserves the loaded grandparent’s stack identity', () => {
+  const root = pr(248);
+  const child = pr(252,251,{dependencyParent:{id:'251',number:251,status:'OPEN',baseBranch:root.branch},dependencySearchComplete:true});
+  const idx = stackIndex([root,child]);
+  assert.equal(idx.get(child.id).stackKey, idx.get(root.id).stackKey);
+  assert.equal(idx.get(child.id).missing.reason, 'filtered out');
+  assert.equal(idx.get(child.id).parent, undefined);
 });

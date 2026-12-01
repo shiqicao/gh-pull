@@ -13,11 +13,15 @@ export function githubUrl(value, suffix = '') {
 }
 // Use CSSOM even on the first render; styleMap initially writes a style
 // attribute, which is still blocked by a strict style-src-attr policy.
+const stackPalette = ['#f0aaff', '#ff9bce', '#ffa28b', '#e3b341', '#b9cb60', '#56d364', '#56d4a5', '#39c5cf', '#74baff', '#79c0ff', '#abaeff', '#d2a8ff'];
 export const authorHue = directive(class extends AsyncDirective {
   render() { return nothing; }
   update(part, [hue]) {
     if (hue === undefined) part.element.style.removeProperty('--author-hue');
     else part.element.style.setProperty('--author-hue', String(hue));
+    const color = stackPalette[Math.round(hue / 30) % stackPalette.length];
+    if (color) part.element.style.setProperty('--stack-author-dark', color);
+    else part.element.style.removeProperty('--stack-author-dark');
     return nothing;
   }
 });

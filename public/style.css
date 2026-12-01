@@ -705,27 +705,36 @@ input:focus, select:focus, textarea:focus {
 .issue-detail { color: var(--color-muted); font-size: var(--font-size-small); overflow-wrap: anywhere; }
 .issue-more { display: inline-block; margin-top: 8px; color: var(--color-accent); }
 
-/* Fixed graph lanes: row content stays aligned regardless of stack depth. */
-.pr-group, .has-dependency-lanes { position: relative; }
-.has-dependency-lanes > .dependency-node {
-  display: grid;
-  grid-template-columns: var(--lane-gutter) minmax(0, 1fr);
-  border-top: 1px solid var(--color-divider);
-}
-.has-dependency-lanes .pr-row { border-top: 0; padding-inline-start: 0; }
-.dependency-gutter { position: relative; }
-.dependency-connector {
-  position: absolute;
-  overflow: visible;
-  pointer-events: none;
-}
-.dependency-chip {
-  background: light-dark(#ddf4ff, rgba(56, 139, 253, .15));
-  color: var(--color-accent);
-  font-size: 0.75rem;
-  padding: 1px 6px;
-  border-radius: 4px;
-}
+/* The rail is assembled inside each row, so wrapping and collapsing don't
+   require measuring another row or painting across a group header. */
+.pr-group { position: relative; }
+.has-dependency-lanes > .dependency-node { display: grid; grid-template-columns: 64px minmax(0,1fr); column-gap: 14px; background: var(--color-page); transition: background .2s; }
+.has-dependency-lanes > .dependency-node + li { border-top: 1px solid light-dark(#d1d9e0,#21262d); }
+.has-dependency-lanes .dependency-node > .pr-row { border:0; padding-inline-start:0; }
+.has-dependency-lanes :is(.stack-lit,.stack-flash) > .pr-row { background:transparent; }
+.dependency-gutter { position: relative; align-self: stretch; overflow: hidden; pointer-events: none; }
+.dependency-gutter i { position: absolute; box-sizing: border-box; }
+.stack-stem { border-left: 2px solid var(--lane-line); }
+.stack-elbow { top: calc(50% - 1px); width: 16px; border-top: 2px solid var(--lane-line); }
+.dependency-external { border-left: 2px dashed light-dark(#6e7781,#6e7681); }
+.stack-colored { border-color: light-dark(oklch(42% .12 var(--author-hue)),var(--stack-author-dark)); }
+.dependency-chip .group-author { color:light-dark(oklch(42% .12 var(--author-hue)),var(--stack-author-dark)); }
+.stack-open-circle { left: 10px; top: 2px; width: 8px; height: 8px; border: 1.5px solid #6e7681; border-radius: 50%; background: var(--color-page); }
+.dependency-dot { width: 12px; height: 12px; top: calc(50% - 6px); border: 2px solid var(--color-subtle); border-radius: 50%; background: var(--color-page); }
+.dependency-dot.ready { background: var(--lane-ready); border-color: var(--lane-ready); }
+.dependency-dot.failed { border-color: var(--lane-failed); }
+.dependency-dot.running { border-color: var(--color-warning-text); }
+.dependency-dot.draft { border-style: dashed; }
+.dependency-gutter small { position:absolute; right:1px; top:55%; color:var(--color-muted); }
+.dependency-chip { box-sizing: border-box; display: inline-flex; align-items: center; gap: 4px; min-height: 24px; padding: 0 8px; border-radius: 6px; border: 1px solid light-dark(#d1d9e0,#30363d); background: var(--color-surface); color: var(--color-text); font: 12px ui-monospace,SFMono-Regular,Menlo,monospace; cursor: pointer; white-space: nowrap; text-decoration: none; }
+.dependency-chip .group-author { font: 12px Inter,system-ui,sans-serif; }
+.stack-separator,.stack-more { color: var(--color-subtle); }
+.stack-more { font-size: 12px; }
+.stack-missing { border-style: dashed; color:var(--color-subtle); background:transparent; }
+.stack-missing.inactive { border:1px solid rgba(210,153,34,.45); color:light-dark(#805700,#e3b341); background:rgba(210,153,34,.08); }
+.has-dependency-lanes .stack-lit { background:light-dark(#edf5ff,#121a26); box-shadow:inset 3px 0 0 #4493f8; }
+.has-dependency-lanes .stack-flash { background:rgba(68,147,248,.22); }
+@media (prefers-reduced-motion:reduce) { .has-dependency-lanes > .dependency-node { transition:none; } }
 
 /* One split control: merge on the left, native method picker on the right. */
 .merge-controls {
@@ -1018,6 +1027,11 @@ body:has(#dashboard[hidden]) .pr-column-header, body:has(#dashboard[hidden]) .re
 .reviewer-tooltip-hint { display: block; margin-top: 6px; font-size: 0.6875rem; color: var(--color-muted); }
 
 .pr-row button.comment-count { border: 0; border-radius: var(--radius-small); min-height: 24px; cursor: pointer; }
+/* Offset the column labels by the same gutter as the rows without
+   replacing any dashboard column or its normal responsive behavior. */
+.pr-column-header.with-stack-gutter { padding-inline-start:79px; position:relative; }
+.pr-column-header.with-stack-gutter::before { content:'Stack'; position:absolute; left:12px; }
+.pr-extras:has(.dependency-chip) { gap:6px; }
 .pr-row button.comment-count:hover { background: var(--color-neutral-bg); color: var(--color-accent); }
 .comment-popover { width: min(380px, calc(100vw - 16px)); }
 .comment-popover h2 { margin: 0 0 6px; font-size: 0.875rem; }

@@ -45,7 +45,7 @@ const items = [
   make(246, null, 'Document local development and troubleshooting', 10080, { author: 'sam', review: 'APPROVED',
     additions: 45, deletions: 9, changedFiles: 2, reviewers: [{ name: 'alex', state: 'APPROVED', canRevoke: true, reviewId: 'demo-review', reviewUrl: `https://github.com/${repo}/pull/246#pullrequestreview-1` }, { name: 'orbit-bot', kind: 'bot', state: 'COMMENTED' }] }),
   make(256, 240, 'Update preview deployment scripts', 180, { status: 'DRAFT', checks: 'PENDING', checkCounts: { passed: 2, total: 5 },
-    review: 'NONE', additions: 60, deletions: 44, dependencyParent: { id: 'not-loaded', number: 240, status: 'OPEN' },
+    review: 'NONE', additions: 60, deletions: 44, dependencyParent: { id: 'not-loaded', number: 240, status: 'MERGED' },
     reviewers: [{ name: 'riley', state: 'COMMENTED' }] }),
 ];
 items.forEach((pr, i) => {
@@ -70,7 +70,7 @@ const server = createApp({ list, savedViews });
 await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
 const browser = await chromium.launch({ executablePath: process.env.CHROME_BIN || undefined });
 try {
-  const context = await browser.newContext({ viewport: { width: 1600, height: 1350 }, deviceScaleFactor: 2, colorScheme: 'dark' });
+  const context = await browser.newContext({ viewport: { width: 1600, height: 1440 }, deviceScaleFactor: 2, colorScheme: 'dark' });
   const page = await context.newPage();
   page.setDefaultTimeout(10000);
   await page.clock.install({ time: now });
@@ -88,17 +88,16 @@ try {
   await page.getByRole('button', { name: 'Team reviews', exact: true }).waitFor();
   await page.waitForFunction(() => document.querySelectorAll('.comment-total').length === 8);
   await page.evaluate(() => document.fonts.ready);
-  await page.waitForFunction(() => document.querySelector('.dependency-connector') && Number(document.querySelector('.dependency-connector').getAttribute('height')) === document.querySelector('.has-dependency-lanes').offsetHeight);
   assert.equal(await page.locator('.pr-row').count(), 8);
-  assert.equal(await page.locator('.dependency-connector').getAttribute('width'), '92');
-  assert.equal(await page.locator('.dependency-chip').innerText(), '↑ #240 · not loaded');
+  assert.equal((await page.locator('.dependency-gutter').first().boundingBox()).width, 64);
+  assert.equal(await page.locator('.dependency-chip').textContent(), '↑ #240 · merged');
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.documentElement.scrollHeight <= innerHeight), true);
   assert.equal(await page.locator('.saved-views-error:visible, .error-message:visible').count(), 0);
   assert.deepEqual(errors, []);
   if (!readmeOnly) {
     await page.screenshot({ path: new URL('../docs/marketplace-dashboard.png', import.meta.url).pathname });
     await copyFile(new URL('../docs/marketplace-dashboard.png', import.meta.url), new URL('../docs/demo.png', import.meta.url));
-    console.log('Updated docs/marketplace-dashboard.png and docs/demo.png (3200 × 2700).');
+    console.log('Updated docs/marketplace-dashboard.png and docs/demo.png (3200 × 2880).');
   }
 
   // Crop the real UI without restyling it. A fixed clock, isolated storage, and
@@ -128,7 +127,7 @@ try {
   await page.waitForFunction(() => document.querySelector('#results').getAttribute('aria-busy') === 'false');
   await page.locator('#refresh').click();
   await page.waitForFunction(() => document.querySelectorAll('.pr-row').length === 4);
-  await page.waitForFunction(() => document.querySelector('.dependency-connector') && Number(document.querySelector('.dependency-connector').getAttribute('height')) === document.querySelector('.has-dependency-lanes').offsetHeight);
+  await page.locator('.dependency-gutter').first().waitFor();
   const stack = page.locator('.pr-group').first();
   const tableHeader = page.locator('.pr-column-header');
   const contextRows = [tableHeader, stack, page.locator('.dashboard-footer')];

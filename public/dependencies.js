@@ -1,66 +1,65 @@
-import { SVG } from './vendor/svg.js';
+// Resolve edges across the whole result set; grouping only changes their presentation.
+const active = pr => ['OPEN', 'DRAFT'].includes(pr.status);
+const key = (repo, branch) => JSON.stringify([repo.toLowerCase(), branch]);
 
-// The gutter follows the handoff geometry, but each edge is one SVG path across
-// all intervening rows to avoid seams at fractional zoom and variable row heights.
-export function drawDependencies(groups) {
-  const drawings = groups.map(({ list, graph }) => ({ list, graph,
-    canvas: SVG().addTo(list.parentElement).addClass('dependency-connector')
-      .attr({ 'aria-hidden': 'true', focusable: 'false' }),
-  }));
-  const x = lane => 16 + 20 * lane;
-  const stroke = { color: 'var(--lane-line)', width: 2, linecap: 'butt', linejoin: 'round' };
-  function draw() {
-    for (const { list, graph, canvas } of drawings) {
-      canvas.clear();
-      if (!list.getClientRects().length || !list.offsetHeight) continue;
-      const entries = [...list.children];
-      // Align with the real row's first status pill, even when the title wraps.
-      const centers = entries.map(entry => {
-        const row = entry.getBoundingClientRect();
-        const badge = entry.querySelector('.title-line > .badge')?.getBoundingClientRect();
-        const scale = row.height / entry.offsetHeight;
-        return entry.offsetTop + (badge && scale ? (badge.top + badge.height / 2 - row.top) / scale : 22);
-      });
-      canvas.node.style.left = `${list.offsetLeft}px`;
-      canvas.node.style.top = `${list.offsetTop}px`;
-      canvas.size(graph.gutter, list.offsetHeight);
-      const arrow = (cx, top) => canvas.polygon([[cx, top], [cx + 5, top + 7], [cx - 5, top + 7]])
-        .fill('var(--lane-arrow)').addClass('dependency-arrow');
-      graph.rows.forEach((node, i) => {
-        if (node.lane === null || node.lane > 3) return;
-        const cx = x(node.lane), cy = centers[i];
-        if (node.parentIndex >= 0) {
-          const parent = graph.rows[node.parentIndex], py = centers[node.parentIndex];
-          const px = x(parent.lane);
-          const path = node.lane === parent.lane
-            ? `M${cx} ${py + 5} V${cy - 5}`
-            : `M${px} ${py} H${cx - 8} Q${cx} ${py} ${cx} ${py + 8} V${cy - 5}`;
-          canvas.path(path).fill('none').stroke(stroke).addClass('dependency-edge');
-          arrow(cx, py + (node.lane === parent.lane ? 7 : 12));
-        } else if (node.externalParent || node.unloadedBase) {
-          canvas.path(`M${cx} ${cy - 16} V${cy - 5}`).fill('none')
-            .stroke({ ...stroke, dasharray: '3 2' }).addClass('dependency-external');
-        }
-      });
-      // Paint nodes last so horizontal branch lines terminate behind their rings.
-      graph.rows.forEach((node, i) => {
-        if (node.lane === null || node.lane > 3) return;
-        const color = `var(--lane-${node.nodeStatus})`;
-        canvas.circle(8).center(x(node.lane), centers[i])
-          .fill(node.parentIndex < 0 ? color : 'var(--color-page)')
-          .stroke({ color, width: 2 }).addClass('dependency-dot')
-          .attr({ 'data-pr-id': node.pr.id, 'data-lane': node.lane, 'data-status': node.nodeStatus });
-      });
+// Shared with the list endpoint: use the same head when a branch was reused.
+export function headLookup(items) {
+  const heads = new Map();
+  for (const pr of items) {
+    if (!pr.branch || pr.branchRepository?.toLowerCase() !== pr.repo.toLowerCase()) continue;
+    const k = key(pr.repo, pr.branch), old = heads.get(k);
+    if (!old || Number(active(pr)) > Number(active(old)) || (active(pr) === active(old) && (pr.updatedAt ?? '') > (old.updatedAt ?? ''))) heads.set(k, pr);
+  }
+  return (repo, branch) => heads.get(key(repo, branch));
+}
+
+export function stackIndex(items) {
+  const head = headLookup(items);
+  const nodes = new Map(items.map(pr => [pr.id, { pr, children: [] }]));
+  for (const n of nodes.values()) {
+    const p = n.pr;
+    if (!active(p) || !p.baseBranch || p.baseBranch === p.defaultBranch) continue;
+    const target = head(p.repo, p.baseBranch) ?? p.dependencyParent;
+    if (target?.id === p.id) continue;
+    if (target && nodes.has(target.id) && active(nodes.get(target.id).pr)) n.parent = nodes.get(target.id);
+    else if (target || (p.defaultBranch && !p.baseHasNoPull)) {
+      n.missing = { target, reason: target?.status === 'MERGED' ? 'merged' : target?.status === 'CLOSED' ? 'closed' : target && p.dependencySearchComplete ? 'filtered out' : 'not loaded' };
     }
   }
-  const observer = new ResizeObserver(draw);
-  for (const { list } of drawings) {
-    observer.observe(list);
-    for (const entry of list.children) observer.observe(entry);
+  // A filtered parent may itself target a loaded ancestor. Keep that stack
+  // identity without inventing a rendered edge across the missing row.
+  function ancestor(n) {
+    if (n.parent) return n.parent;
+    const base = n.missing?.target?.baseBranch;
+    return base && nodes.get(head(n.pr.repo, base)?.id);
   }
-  draw();
-  return () => {
-    observer.disconnect();
-    for (const { canvas } of drawings) canvas.remove();
-  };
+  const sizes = new Map();
+  for (const n of nodes.values()) {
+    const path = new Set(); let root = n;
+    while (!root.stackKey) {
+      path.add(root);
+      const next = ancestor(root);
+      if (!next || path.has(next)) {
+        if (next && root.parent === next) root.parent = null;
+        root.stackKey = key(root.pr.repo, root.missing?.target?.number ?? root.pr.number);
+        break;
+      }
+      root = next;
+    }
+    for (const member of path) member.stackKey = root.stackKey;
+    sizes.set(n.stackKey, (sizes.get(n.stackKey) ?? 0) + 1);
+  }
+  for (const n of nodes.values()) n.parent?.children.push(n);
+  for (const n of nodes.values()) { n.children.sort((a,b) => a.pr.number - b.pr.number); n.highlight = sizes.get(n.stackKey) > 1; }
+  return nodes;
+}
+export function stackRows(prs, index) {
+  const ids = new Set(prs.map(p => p.id)), rows = [];
+  function visit(n, chain) {
+    const children = n.children.filter(c => ids.has(c.pr.id));
+    rows.push({ ...n, chain, localKids: children.length, crossKids: n.children.filter(c => !ids.has(c.pr.id)), crossParent: n.parent && !ids.has(n.parent.pr.id) ? n.parent.pr : null });
+    children.forEach((c,i) => visit(c, [...chain, i === children.length - 1]));
+  }
+  for (const p of prs) { const n = index.get(p.id); if (!ids.has(n.parent?.pr.id)) visit(n, []); }
+  return rows;
 }

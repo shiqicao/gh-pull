@@ -5,17 +5,40 @@ import { html, nothing, repeat } from './vendor/lit-html.js';
 import { labels, reviewLabels, reviewStates, relativeTime, NAME_COLOR_COUNT, isOwn } from './model.js';
 import { iconTemplate as icon, badge, githubUrl, usernameLink, repositoryLink, ageTint, copyFeedback, reviewerAvatar, authorHue } from './templates.js';
 
-function dependency(node) {
-  const pr = node.mergedParent ?? node.externalParent ?? (node.lane > 3 ? node.parent?.pr : null);
-  if (pr) {
-    const state = pr.status === 'MERGED' ? 'merged' : pr.status === 'CLOSED' ? 'closed' : node.externalParent ? 'not loaded' : '';
-    const title = state === 'merged' ? 'Parent PR has already merged; it is no longer an active dependency'
-      : state === 'closed' ? 'Parent PR was closed without merging'
-      : node.externalParent ? 'Parent PR is outside this group’s loaded open results' : 'Parent PR is beyond the four visible lanes';
-    return html`<span class="dependency-chip" aria-description=${title} data-tooltip=${title}>↑ #${pr.number}${state ? ` · ${state}` : ''}</span>`;
-  }
-  const baseDescription = `Base branch: ${node.pr.baseBranch}. Its parent PR could not be identified in the loaded results or GitHub lookup.`;
-  return node.unloadedBase ? html`<span class="dependency-chip" aria-description=${baseDescription} data-tooltip=${baseDescription}>↑ base not loaded</span>` : nothing;
+function rail(node, ctx) {
+  const { chain, pr, localKids, missing, crossParent } = node, depth = chain.length;
+  if (!node.parent && !node.children.length && !missing) return html`<div class="dependency-gutter" aria-hidden="true"></div>`;
+  const x = level => 14 + level * 16;
+  const stem = (level, top, height, extra = '') => html`<i class=${'stack-stem ' + extra} style=${`left:${x(level)-1}px;top:${top}%;height:${height}%`}></i>`;
+  const tone = ['FAILURE', 'ERROR'].includes(pr.checks) ? 'failed' : ['PENDING', 'EXPECTED'].includes(pr.checks) ? 'running' : pr.review === 'APPROVED' ? 'ready' : pr.review === 'CHANGES_REQUESTED' ? 'failed' : pr.review === 'NONE' ? 'running' : 'review';
+  return html`<div class="dependency-gutter" aria-hidden="true" ${authorHue(crossParent ? ctx.nameColors[crossParent.author.toLowerCase()] * 360 / NAME_COLOR_COUNT : undefined)}>
+    ${chain.slice(0,-1).map((last,i) => last ? nothing : stem(i,0,100))}
+    ${depth ? stem(Math.min(depth-1,2),0,chain.at(-1) ? 50 : 100) : nothing}
+    ${depth && depth <= 2 ? html`<i class="stack-elbow" style=${`left:${x(depth-1)}px`}></i>` : nothing}
+    ${localKids ? stem(Math.min(depth,2),50,50) : nothing}
+    ${missing || crossParent ? stem(0,0,50,'dependency-external' + (crossParent ? ' stack-colored' : '')) : nothing}
+    ${missing ? html`<i class="stack-open-circle"></i>` : nothing}
+    <i class=${`dependency-dot ${tone}${pr.status === 'DRAFT' ? ' draft' : ''}`} style=${`left:${x(Math.min(depth,2))-6}px`}></i>
+    ${depth > 2 ? html`<small>+${depth-2}</small>` : nothing}
+  </div>`;
+}
+function dependency(node, ctx) {
+  const chip = (pr, up) => {
+    const group = labels[pr[ctx.groupBy]] ?? pr[ctx.groupBy];
+    const tip = `${up ? 'Stacked on ' : ''}#${pr.number} by ${pr.author}${up ? '' : ' is stacked on this PR'}, in the ${group} group. Jump to it.`;
+    return html`<button type="button" class="dependency-chip" @click=${() => ctx.jump(pr.id)} data-tooltip=${tip} aria-label=${tip}><span>${up ? '↑' : '↓'} #</span><span>${pr.number}</span><span class="stack-separator">·</span><span class="group-author" ${authorHue(ctx.nameColors[pr.author.toLowerCase()] * 360 / NAME_COLOR_COUNT)}>${pr.author}</span></button>`;
+  };
+  if (!node.missing && !node.crossParent && !node.crossKids.length) return nothing;
+  const missing = node.missing, target = missing?.target, reason = missing?.reason;
+  const ref = target ? '#' + target.number : node.pr.baseBranch;
+  const amber = reason === 'closed' || reason === 'merged';
+  const tip = amber ? `${ref} was ${reason}; this PR still targets its branch. Opens on GitHub.` : `${ref}${target?.author ? ' by '+target.author : ''} is ${reason}. Opens on GitHub.`;
+  const repo = node.pr.repo.split('/').map(encodeURIComponent).join('/');
+  const extra = node.crossKids.slice(2);
+  return html`${node.crossParent ? chip(node.crossParent,true) : nothing}
+    ${missing ? html`<a class=${'dependency-chip stack-missing' + (amber ? ' inactive' : '')} aria-label=${tip} data-tooltip=${tip} href=${`https://github.com/${repo}/${target ? 'pull/'+target.number : 'compare/'+encodeURIComponent(node.pr.baseBranch)}`} target="_blank" rel="noopener noreferrer">${target ? html`<span>↑ #</span><span>${target.number}</span>` : html`↑ ${ref}`} · ${reason}<svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M9 3h4v4M13 3L7 9M11 9.5V13H3V5h3.5"/></svg></a>` : nothing}
+    ${node.crossKids.slice(0,2).map(k => chip(k.pr,false))}
+    ${extra.length ? html`<span class="stack-more" tabindex="0" data-tooltip=${extra.map(k => `#${k.pr.number} · ${k.pr.author}`).join(', ')}>+${extra.length} more</span>` : nothing}`;
 }
 function checkUrl(value, fallback) {
   try {
@@ -96,7 +119,7 @@ export function renderRow(node, gutter, ctx) {
   const commitLabel = `${pr.commitCount} ${pr.commitCount === 1 ? 'commit' : 'commits'}`;
   const commitHint = commitChange === null ? 'View commits' : commitChange > 0 ? `Commit count increased by ${commitChange} since last viewed` : 'Head commit changed since last viewed';
   const filesKnown = Number.isInteger(pr.changedFiles) && pr.changedFiles >= 0;
-  return html`${gutter ? html`<div class="dependency-gutter" aria-hidden="true"></div>` : nothing}
+  return html`${gutter ? rail(node, ctx) : nothing}
     <div class=${`pr-row${hasUpdates ? ' has-updates' : ''}`} data-pr-id=${pr.id} @click=${onOpen} @auxclick=${onOpen}>
       <div class="pr-content"><div class="title-line">
         ${node.parent ? html`<span class="sr-only">Merges into #${node.parent.pr.number}: ${node.parent.pr.title}</span>` : nothing}
@@ -112,11 +135,11 @@ export function renderRow(node, gutter, ctx) {
           <div class="pr-branch-line">
             ${pr.branch ? html`<button class="branch-copy" type="button" data-tooltip=${`Copy branch name: ${pr.branch}`} aria-label=${`Copy branch name: ${pr.branch}`}
               ${copyFeedback(pr.branch, 'Branch name copied', `Copy branch name: ${pr.branch}`)}><span class="branch-name">${pr.branch}</span><span class="branch-copy-symbol" aria-hidden="true"><span class="copy-symbol">${icon('copy', 12)}</span><span class="copy-feedback-symbol" hidden></span></span></button>` : nothing}
-            <span class="pr-change-links">${hasUrl ? html`<a class="pr-files" href=${githubUrl(pr.url, 'files')} target="_blank" rel="noopener noreferrer" data-view-pr data-tooltip="View code changes (opens in a new tab)" aria-label=${`View code changes for ${pr.title}${filesKnown ? `, ${pr.changedFiles} ${pr.changedFiles === 1 ? 'file' : 'files'} changed` : ''} (opens in a new tab)`}>${filesKnown ? html`<span class="file-count">${pr.changedFiles}</span> ${pr.changedFiles === 1 ? 'file' : 'files'}` : 'files'}</a>` : nothing}
+            <span class="pr-change-links">${hasUrl ? html`<a class="pr-files" href=${githubUrl(pr.url, 'files')} target="_blank" rel="noopener noreferrer" data-view-pr data-tooltip=${gutter ? `View code changes: +${pr.additions} −${pr.deletions} (opens in a new tab)` : 'View code changes (opens in a new tab)'} aria-label=${`View code changes for ${pr.title}${filesKnown ? `, ${pr.changedFiles} ${pr.changedFiles === 1 ? 'file' : 'files'} changed` : ''} (opens in a new tab)`}>${filesKnown ? html`<span class="file-count">${pr.changedFiles}</span> ${pr.changedFiles === 1 ? 'file' : 'files'}` : 'files'}</a>` : nothing}
             ${hasUrl && Number.isInteger(pr.commitCount) ? html`<a class=${`pr-commits${commitChange !== null ? ' changed' : ''}`} href=${githubUrl(pr.url, 'commits')} target="_blank" rel="noopener noreferrer" data-view-pr data-tooltip=${commitHint} aria-label=${`${commitLabel}: ${commitHint} (opens in a new tab)`}>${commitLabel}${commitChange === null ? '' : commitChange > 0 ? ` (+${commitChange})` : ' ↻'}</a>` : nothing}</span>
           </div>
           ${ctx.groupBy !== 'author' ? html`<div class="pr-author">${author(pr.author)}</div>` : nothing}
-          <div class="pr-extras">${dependency(node)}${createMergeAction(pr, hasUrl ? url : null)}${issuePopover.button(pr)}${pr.labels.map(label => badge(label, 'label'))}</div>
+          <div class="pr-extras">${dependency(node, ctx)}${createMergeAction(pr, hasUrl ? url : null)}${issuePopover.button(pr)}${pr.labels.map(label => badge(label, 'label'))}</div>
         </div>
       </div>
       ${metadata(pr, ctx)}
