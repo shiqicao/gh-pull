@@ -162,7 +162,9 @@ export function createGitHub(options = {}) {
           const connection = data[`p${i}`]?.pullRequests;
           const matches = (connection?.nodes ?? []).filter(n => n.headRefName === pr.baseBranch && n.headRepository?.nameWithOwner?.toLowerCase() === pr.repo.toLowerCase());
           const open = matches.filter(n => n.state === 'OPEN');
-          const match = open[0] ?? (!connection?.pageInfo?.hasNextPage ? matches[0] : null);
+          // Do not infer the parent from a partial history. On a complete,
+          // newest-first result, prefer the open PR when a head was reused.
+          const match = connection?.pageInfo?.hasNextPage ? null : open[0] ?? matches[0];
           cacheDependency(key, match ? { id: match.id, number: match.number, status: match.state, author: match.author?.login, baseBranch: match.baseRefName, ...(match.updatedAt ? { updatedAt: match.updatedAt } : {}) } : null, connection?.nodes?.length === 0 && !connection.pageInfo?.hasNextPage);
         });
       } catch {

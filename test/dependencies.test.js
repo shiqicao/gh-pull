@@ -62,7 +62,7 @@ test('hidden parent lookup is cached, ignores forks/default branches and tolerat
     } });
     for (let i = 0; i < 2; i++) {
       const result = await list({ query: 'is:pr' });
-      assert.equal(result.items[0].dependencyParent?.number ?? null, ['OPEN', 'CLOSED', 'MERGED', 'ambiguous', 'truncated'].includes(state) ? 488 : null);
+      assert.equal(result.items[0].dependencyParent?.number ?? null, ['OPEN', 'CLOSED', 'MERGED', 'ambiguous'].includes(state) ? 488 : null);
       if (state === 'MERGED') assert.equal(result.items[0].dependencyParent.status, 'MERGED');
       assert.equal(result.items[1].dependencyParent, null);
     }

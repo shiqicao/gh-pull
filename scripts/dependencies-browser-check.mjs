@@ -26,7 +26,8 @@ const pulls = data => ({viewer:'viewer',items:data,total:data.length,pageInfo:{h
 const row = (page,n) => page.locator(`.dependency-node:has([data-pr-id="${n}"])`);
 
 test('artboard: reciprocal jumps, focus, highlight, group collapse, depth-first rails, themes and narrow viewport', async t => {
-  const list = async () => pulls(items);
+  const data = items.map(pr => ({...pr, reviewers:[{name:'lee',state:'APPROVED'},{name:'kim',state:'REQUESTED'}]}));
+  const list = async () => ({...pulls(data), viewer:'alex'});
   list.reviewCounts = async ids => ({items:items.filter(p=>ids.includes(p.id))});
   const {page,origin,errors} = await browserFixture(t,{list});
   await page.setViewportSize({width:1280,height:1560}); await page.emulateMedia({colorScheme:'dark',reducedMotion:'reduce'});
@@ -35,10 +36,27 @@ test('artboard: reciprocal jumps, focus, highlight, group collapse, depth-first 
   assert.equal(await root.locator('.dependency-chip').count(),2);
   // Artboard baseline, also enforced in CI without the designer's ZIP.
   assert.deepEqual(await jump.evaluate(el => {
-    const s = getComputedStyle(el), row = el.closest('li').getBoundingClientRect();
-    return [s.height, s.paddingInline, s.borderRadius, s.gap, Math.round(el.getBoundingClientRect().left-row.left)];
-  }), ['24px','8px','6px','4px',262]);
+    const s = getComputedStyle(el), title = el.closest('li').querySelector('.pr-title').getBoundingClientRect();
+    return [s.height, s.paddingInline, s.borderRadius, s.gap, Math.round(el.getBoundingClientRect().left-title.left)];
+  }), ['24px','8px','6px','4px',0]);
   assert.equal(await row(page,255).locator('.dependency-chip').count(),0);
+  assert.equal(await row(page,246).locator('.dependency-dot').count(),0);
+  // A stack must not suppress metadata, disable age tint, or move real reviewer
+  // rings to a second grid row, either on a stack member or an unrelated PR.
+  for (const width of [1280,1600]) {
+    await page.setViewportSize({width,height:1560});
+    for (const n of [248,246]) {
+      const r = row(page,n);
+      for (const sel of ['.diff-counts','.reviewers .reviewer','.updated-time']) assert.ok(await r.locator(sel).first().isVisible());
+      assert.notEqual(await r.locator('.updated-time').evaluate(el=>getComputedStyle(el).backgroundColor),'rgba(0, 0, 0, 0)');
+      assert.notEqual(await r.locator('.age-content').evaluate(el=>getComputedStyle(el).filter),'none');
+      const positions = await r.evaluate(el=>['.pr-identity','.diff-counts','.reviewers'].map(s=>Math.round(el.querySelector(s).getBoundingClientRect().y+el.querySelector(s).getBoundingClientRect().height/2)));
+      assert.ok(Math.max(...positions)-Math.min(...positions)<=1, positions.join(','));
+    }
+    assert.ok(await root.locator('.reviewers .reviewer-manage').isVisible());
+    for (const label of ['Diff','Reviewers']) assert.ok(await page.locator('.pr-column-header').getByText(label,{exact:true}).isVisible());
+  }
+  await page.setViewportSize({width:1280,height:1560});
   await root.hover(); assert.equal(await page.locator('.stack-lit').count(),6);
   await row(page,246).hover(); assert.equal(await page.locator('.stack-lit').count(),0);
   await child.locator('xpath=ancestor::details/summary').click();
@@ -53,15 +71,13 @@ test('artboard: reciprocal jumps, focus, highlight, group collapse, depth-first 
     await Promise.all([page,mock].map(p=>p.evaluate(()=>document.fonts.ready)));
     const metrics=el=>{const s=getComputedStyle(el);return [s.height,s.paddingInline,s.borderRadius,s.fontSize,s.gap,s.backgroundColor,s.borderTopColor]};
     assert.deepEqual(await jump.evaluate(metrics),await expected.evaluate(metrics));
-    const offset=el=>Math.round(el.querySelector('button').getBoundingClientRect().left-el.getBoundingClientRect().left);
-    assert.equal(await mock.locator('#row-248').evaluate(offset),Math.round(await root.evaluate(el=>el.querySelector('.dependency-chip').getBoundingClientRect().left-el.getBoundingClientRect().left)));
+    // Compare the stack-specific rail, not unrelated dashboard metadata columns.
+    const geometry = (el, dot) => {
+      const r = el.querySelector(dot).getBoundingClientRect(), box = el.getBoundingClientRect();
+      return [r.width, r.height, Math.round(r.x - box.x), Math.round(r.y + r.height / 2 - box.y - box.height / 2)];
+    };
+    assert.deepEqual(await root.evaluate(geometry,'.dependency-dot'),await mock.locator('#row-248').evaluate(geometry,'div[aria-hidden] span:last-child'));
     const referenceGroup = mock.locator('section').first();
-    const actualGroup = root.locator('xpath=ancestor::details');
-    const referenceBox = await referenceGroup.boundingBox(), actualBox = await actualGroup.boundingBox();
-    assert.equal(actualBox.width, referenceBox.width);
-    const heights = els => els.map(el => el.getBoundingClientRect().height);
-    const ah = await actualGroup.locator('summary,li').evaluateAll(heights), mh = await referenceGroup.locator('h2,[id^=row-]').evaluateAll(heights);
-    assert.ok(Math.abs(actualBox.height-referenceBox.height)<=4, `group heights: actual ${ah}, mock ${mh}`);
     await referenceGroup.screenshot({path:'/tmp/gh-pull-stack-reference.png'});
     await row(page,246).hover(); await root.locator('xpath=ancestor::details').screenshot({path:'/tmp/gh-pull-stack-actual.png'});
     await mock.close();
@@ -102,19 +118,20 @@ test('merging a loaded parent updates its child immediately and refreshes withou
   release();
   await page.waitForFunction(() => !document.querySelector('#refresh').disabled);
   assert.ok(reads >= 2 && reads >= before, 'merge triggers a list refresh');
-  assert.equal(await page.locator('.dependency-chip').innerText(), '↑ #495 · merged');
+  assert.equal(await page.locator('.dependency-chip').textContent(), '↑ #495 · merged');
   assert.equal(await page.locator('.pr-row').count(), 1);
   assert.deepEqual(errors, []);
 });
 
 test('more than two cross-group children retain their names in the overflow hint', async t => {
   const extra = {...items[1], id:'260', number:260, branch:'feature-260', author:'pat'};
-  const {page,origin} = await browserFixture(t,{list:async()=>pulls([...items,extra])});
+  const {page,origin} = await browserFixture(t,{list:async()=>pulls([...items.map(pr => pr.number === 248 ? {...pr,checks:'FAILURE'} : pr),extra])});
   await page.goto(origin+'/?group=author');
   const overflow = row(page,248).getByText('+1 more');
   await overflow.waitFor();
   assert.equal(await row(page,248).locator('button.dependency-chip').count(),2);
   assert.equal(await overflow.getAttribute('data-tooltip'),'#260 · pat');
+  assert.equal(await row(page,248).locator('.dependency-dot.failed').count(),1,'failed CI takes precedence over approval');
 });
 
 test('missing-base lookup never blocks the page and distinguishes filtered, absent and unresolved',async t=>{

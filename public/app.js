@@ -394,7 +394,7 @@ function place(parent, child, before) {
 function render() {
   if (indexedItems !== items) { index = stackIndex(items); indexedItems = items; }
   const gutter = [...index.values()].some(n => n.parent || n.missing) ? 64 : 0;
-  document.body.classList.toggle('stack-layout', !!gutter);
+  document.querySelector('.pr-column-header').classList.toggle('with-stack-gutter', !!gutter);
   const { count, groups } = groupPulls(items, { group: $('group').value, sort: ['review', 'updated', 'created', 'oldest'].includes($('sort').value) ? $('sort').value : 'query' });
   updateSummary();
   const focused = document.activeElement;

@@ -7,9 +7,10 @@ import { iconTemplate as icon, badge, githubUrl, usernameLink, repositoryLink, a
 
 function rail(node, ctx) {
   const { chain, pr, localKids, missing, crossParent } = node, depth = chain.length;
+  if (!node.parent && !node.children.length && !missing) return html`<div class="dependency-gutter" aria-hidden="true"></div>`;
   const x = level => 14 + level * 16;
   const stem = (level, top, height, extra = '') => html`<i class=${'stack-stem ' + extra} style=${`left:${x(level)-1}px;top:${top}%;height:${height}%`}></i>`;
-  const tone = pr.review === 'APPROVED' ? 'ready' : pr.review === 'CHANGES_REQUESTED' ? 'failed' : pr.review === 'NONE' ? 'running' : 'review';
+  const tone = ['FAILURE', 'ERROR'].includes(pr.checks) ? 'failed' : ['PENDING', 'EXPECTED'].includes(pr.checks) ? 'running' : pr.review === 'APPROVED' ? 'ready' : pr.review === 'CHANGES_REQUESTED' ? 'failed' : pr.review === 'NONE' ? 'running' : 'review';
   return html`<div class="dependency-gutter" aria-hidden="true" ${authorHue(crossParent ? ctx.nameColors[crossParent.author.toLowerCase()] * 360 / NAME_COLOR_COUNT : undefined)}>
     ${chain.slice(0,-1).map((last,i) => last ? nothing : stem(i,0,100))}
     ${depth ? stem(Math.min(depth-1,2),0,chain.at(-1) ? 50 : 100) : nothing}
@@ -35,7 +36,7 @@ function dependency(node, ctx) {
   const repo = node.pr.repo.split('/').map(encodeURIComponent).join('/');
   const extra = node.crossKids.slice(2);
   return html`${node.crossParent ? chip(node.crossParent,true) : nothing}
-    ${missing ? html`<a class=${'dependency-chip stack-missing' + (amber ? ' inactive' : '')} aria-label=${tip} data-tooltip=${tip} href=${`https://github.com/${repo}/${target ? 'pull/'+target.number : 'compare/'+encodeURIComponent(node.pr.baseBranch)}`} target="_blank" rel="noopener noreferrer">↑ ${ref} · ${reason}<svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M9 3h4v4M13 3L7 9M11 9.5V13H3V5h3.5"/></svg></a>` : nothing}
+    ${missing ? html`<a class=${'dependency-chip stack-missing' + (amber ? ' inactive' : '')} aria-label=${tip} data-tooltip=${tip} href=${`https://github.com/${repo}/${target ? 'pull/'+target.number : 'compare/'+encodeURIComponent(node.pr.baseBranch)}`} target="_blank" rel="noopener noreferrer">${target ? html`<span>↑ #</span><span>${target.number}</span>` : html`↑ ${ref}`} · ${reason}<svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M9 3h4v4M13 3L7 9M11 9.5V13H3V5h3.5"/></svg></a>` : nothing}
     ${node.crossKids.slice(0,2).map(k => chip(k.pr,false))}
     ${extra.length ? html`<span class="stack-more" tabindex="0" data-tooltip=${extra.map(k => `#${k.pr.number} · ${k.pr.author}`).join(', ')}>+${extra.length} more</span>` : nothing}`;
 }
@@ -136,9 +137,8 @@ export function renderRow(node, gutter, ctx) {
               ${copyFeedback(pr.branch, 'Branch name copied', `Copy branch name: ${pr.branch}`)}><span class="branch-name">${pr.branch}</span><span class="branch-copy-symbol" aria-hidden="true"><span class="copy-symbol">${icon('copy', 12)}</span><span class="copy-feedback-symbol" hidden></span></span></button>` : nothing}
             <span class="pr-change-links">${hasUrl ? html`<a class="pr-files" href=${githubUrl(pr.url, 'files')} target="_blank" rel="noopener noreferrer" data-view-pr data-tooltip=${gutter ? `View code changes: +${pr.additions} −${pr.deletions} (opens in a new tab)` : 'View code changes (opens in a new tab)'} aria-label=${`View code changes for ${pr.title}${filesKnown ? `, ${pr.changedFiles} ${pr.changedFiles === 1 ? 'file' : 'files'} changed` : ''} (opens in a new tab)`}>${filesKnown ? html`<span class="file-count">${pr.changedFiles}</span> ${pr.changedFiles === 1 ? 'file' : 'files'}` : 'files'}</a>` : nothing}
             ${hasUrl && Number.isInteger(pr.commitCount) ? html`<a class=${`pr-commits${commitChange !== null ? ' changed' : ''}`} href=${githubUrl(pr.url, 'commits')} target="_blank" rel="noopener noreferrer" data-view-pr data-tooltip=${commitHint} aria-label=${`${commitLabel}: ${commitHint} (opens in a new tab)`}>${commitLabel}${commitChange === null ? '' : commitChange > 0 ? ` (+${commitChange})` : ' ↻'}</a>` : nothing}</span>
-            ${gutter ? html`<span class="pr-author">${author(pr.author)}</span>` : nothing}
           </div>
-          ${!gutter && ctx.groupBy !== 'author' ? html`<div class="pr-author">${author(pr.author)}</div>` : nothing}
+          ${ctx.groupBy !== 'author' ? html`<div class="pr-author">${author(pr.author)}</div>` : nothing}
           <div class="pr-extras">${dependency(node, ctx)}${createMergeAction(pr, hasUrl ? url : null)}${issuePopover.button(pr)}${pr.labels.map(label => badge(label, 'label'))}</div>
         </div>
       </div>

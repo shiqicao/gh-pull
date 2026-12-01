@@ -90,7 +90,7 @@ try {
   await page.evaluate(() => document.fonts.ready);
   assert.equal(await page.locator('.pr-row').count(), 8);
   assert.equal((await page.locator('.dependency-gutter').first().boundingBox()).width, 64);
-  assert.equal(await page.locator('.dependency-chip').innerText(), '↑ #240 · merged');
+  assert.equal(await page.locator('.dependency-chip').textContent(), '↑ #240 · merged');
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.documentElement.scrollHeight <= innerHeight), true);
   assert.equal(await page.locator('.saved-views-error:visible, .error-message:visible').count(), 0);
   assert.deepEqual(errors, []);
