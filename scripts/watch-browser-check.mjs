@@ -47,6 +47,7 @@ async function fixture(t, result) {
   await page.locator('.pr-title').waitFor();
   const bell = page.locator('.watch-split button').first(),
     panel = page.locator('.watch-panel');
+  await page.locator('.pr-title').focus();
   await bell.focus();
   await bell.click();
   assert.equal((await panel.boundingBox()).width, 300);

@@ -37,7 +37,7 @@ export function createWatch({ render, row, jumpTo }) {
       html`${bell(false, false)}${watches.size ? `Watching ${watches.size} · keep this tab open` : 'No PRs watched'}`,
       pill,
     );
-    document.title = unseen.size ? `(${unseen.size}) ${title}` : title;
+    document.title = unseen.size ? `(${unseen.size}) gh-pull` : title;
   }
   function save() {
     try {
@@ -110,7 +110,7 @@ export function createWatch({ render, row, jumpTo }) {
         anchor,
         'blocked',
         'In-page alerts only',
-        html`<strong>In-page alerts only</strong><small>This browser cannot show desktop notifications. Use the chevron to watch for a row highlight and tab count instead.</small><button class="got-it" @click=${close}>Got it</button>`,
+        html`<strong>In-page alerts only</strong><small>This browser cannot show desktop notifications. Active watches still show a row highlight and tab count here.</small><button class="got-it" @click=${close}>Got it</button>`,
       );
       return;
     }
@@ -183,7 +183,7 @@ export function createWatch({ render, row, jumpTo }) {
         ? `Watching ${mode}. Click to stop.`
         : 'Notify me about this PR (once)';
     return html`<span class="watch-split" data-active=${!!mode} data-blocked=${denied}><button type="button" data-tooltip=${tip} aria-label=${`${tip} #${pr.number}`} @click=${(e) => (denied ? blocked(e.currentTarget) : perm === 'default' ? intro(pr, e.currentTarget) : set(pr, mode ? 'off' : 'once', e.currentTarget))}><span class="watch-icon">${bell(mode, denied)}${mode && !denied ? html`<span class="watch-mark">${mode === 'once' ? '1' : loop}</span>` : nothing}</span></button>${
-      perm !== 'default'
+      perm === 'granted'
         ? html`<button type="button" class="watch-chevron" data-tooltip="Choose alert mode" aria-label="Choose alert mode" aria-haspopup="menu" aria-expanded="false" @keydown=${(
             e,
           ) => {
@@ -233,7 +233,7 @@ export function createWatch({ render, row, jumpTo }) {
     if (permission() !== 'granted') return;
     try {
       const n = new Notification(`#${w.number} ${pr.title}`, {
-        tag: `gh-pull:${account}:${w.id}`,
+        tag: w.id,
         silent: true,
         body: `${messages.join(' · ')}\n${w.mode === 'once' ? `Once: alerts for #${w.number} are now off` : stop ? 'Always: alerts now off' : 'Always: still watching'}`,
       });

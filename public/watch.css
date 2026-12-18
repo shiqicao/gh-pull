@@ -7,13 +7,13 @@
 .pr-title-heading { gap: 4px; }
 .pr-title-heading .copy-link { flex: none; width: 24px; height: 24px; }
 .watch-split, .watch-icon { position: relative; flex: none; display: inline-flex; align-items: center; }
-.watch-split { opacity: 0; }
-.dependency-node:is(:hover,:focus-within) .watch-split, .watch-split[data-active=true], .watch-split:has([aria-expanded=true]) { opacity: 1; }
-@media (hover:none) { .watch-split { opacity: 1; } }
+.watch-split { visibility: hidden; }
+.dependency-node:is(:hover,:focus-within) .watch-split, .watch-split[data-active=true], .watch-split:has([aria-expanded=true]) { visibility: visible; }
+@media (hover:none) { .watch-split { visibility: visible; } }
 .watch-split button { box-sizing: border-box; display: flex; justify-content: center; align-items: center; width: 24px; height: 24px; min-width: 0; min-height: 0; padding: 0; border: none; border-radius: 4px; background: transparent; color: var(--color-subtle); cursor: pointer; }
 .watch-split[data-active=true][data-blocked=false] button:first-child { color: var(--color-accent); }
 .watch-split .watch-chevron { width: 16px; }
-.watch-mark { position: absolute; right: -4px; bottom: -3px; width: 10px; height: 10px; border-radius: 50%; background: var(--color-accent); color: var(--color-on-accent); font-family: Arial, sans-serif; font-size: 8px; font-weight: 800; line-height: 10px; text-align: center; display: grid; place-items: center; box-shadow: 0 0 0 1.5px var(--color-page); }
+.watch-mark { position: absolute; right: -4px; bottom: -3px; width: 10px; height: 10px; border-radius: 50%; background: var(--color-accent); color: var(--color-on-accent); font-family: Arial, sans-serif; font-size: 8px; font-weight: 800; line-height: 10px; text-align: center; display: grid; place-items: center; box-shadow: 0 0 0 1.5px var(--pr-row-background, var(--color-page)); }
 #watch-pill { font-size: 12px; padding: 3px 10px; border-radius: 999px; min-height: 0; color: var(--color-subtle); border: 1px solid light-dark(#d1d9e0,#30363d); background: transparent; }
 #watch-pill:not([hidden]) { display: inline-flex; align-items: center; gap: 6px; font: 12px/normal "Watch Inter", system-ui, sans-serif; }
 #watch-pill svg { width: 14px; height: 14px; stroke-width: 1.5; }
