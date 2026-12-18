@@ -371,10 +371,8 @@ function jump(id) {
 }
 const watch = createWatch({ render, jumpTo(pr) {
   if (rowElements.has(pr.id)) { jump(pr.id); return; }
-  queryEditor.setValue(`repo:${pr.repo} is:pr ${pr.number}`);
-  appliedQuery = normalizeQuery(queryEditor.value);
-  updateQueryControls(); saveFilters();
-  return load().then(() => jump(pr.id));
+  // A notification must not replace the current query or persist new filters.
+  window.open(`https://github.com/${pr.repo.split('/').map(encodeURIComponent).join('/')}/pull/${encodeURIComponent(pr.number)}`, '_blank', 'noopener,noreferrer');
 }, row: id => rowElements.get(id)?.entry });
 const rowContext = () => ({ watch, jump, groupBy: $('group').value, viewedStore, markViewed, viewerLogin, draftChanges, merges, titleEdits,
   changeDraftStatus, render, focusTitleControl, createMergeAction, issuePopover, titleEditor, commentControl: commentControls.button, reviewControl: reviewControls.button, reviewerManager: reviewerManager.button, lifecycleControl: lifecycleControls.button, savingPull, nameColors });

@@ -8,7 +8,7 @@ const modes = [
 ];
 const permission = () => globalThis.Notification?.permission ?? 'unsupported';
 const bell = (on, blocked) =>
-  html`<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M8 1.75a4 4 0 0 0-4 4v2.5L2.75 10.5h10.5L12 8.25v-2.5a4 4 0 0 0-4-4z" fill=${on && !blocked ? 'currentColor' : 'none'}></path><path d="M6.4 12.75a1.7 1.7 0 0 0 3.2 0"></path>${blocked ? html`<path d="M2.25 1.75l11.5 12.5"></path>` : nothing}</svg>`;
+  html`<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M8 1.75a4 4 0 0 0-4 4v2.5L2.75 10.5h10.5L12 8.25v-2.5a4 4 0 0 0-4-4z" fill=${on && !blocked ? 'currentColor' : 'none'}></path><path d="M6.4 12.75a1.7 1.7 0 0 0 3.2 0"></path><path d="M2.25 1.75l11.5 12.5" display=${blocked ? 'inline' : 'none'}></path></svg>`;
 const loop = html`<svg width="8" height="8" viewBox="0 0 8 8" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.3 3.1A2.4 2.4 0 1 0 6.4 5"></path><path d="M6.6 1.2v2H4.6"></path></svg>`;
 export function createWatch({ render, row, jumpTo }) {
   const pill = document.getElementById('watch-pill'),
@@ -67,10 +67,15 @@ export function createWatch({ render, row, jumpTo }) {
     paint(content, panel);
     panel.showPopover({ source: anchor });
     anchor.setAttribute('aria-expanded', 'true');
-    const r = (anchor.closest('.watch-split') ?? anchor).getBoundingClientRect();
+    position();
+    panel.querySelector('button')?.focus({ preventScroll: true });
+  }
+  function position() {
+    if (!panel.matches(':popover-open')) return;
+    if (!trigger?.isConnected) { close(); return; }
+    const r = (trigger.closest('.watch-split') ?? trigger).getBoundingClientRect();
     panel.style.left = `${Math.max(4, Math.min(innerWidth - panel.offsetWidth - 4, r.left - 8))}px`;
     panel.style.top = `${r.bottom + 6 + panel.offsetHeight < innerHeight ? r.bottom + 6 : Math.max(4, r.top - panel.offsetHeight - 6)}px`;
-    panel.querySelector('button')?.focus({ preventScroll: true });
   }
   panel.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
@@ -100,7 +105,7 @@ export function createWatch({ render, row, jumpTo }) {
     window.addEventListener(
       event,
       (e) => {
-        if (!panel.contains(e.target instanceof Node ? e.target : null)) close();
+        if (!panel.contains(e.target instanceof Node ? e.target : null)) position();
       },
       true,
     );
@@ -182,7 +187,7 @@ export function createWatch({ render, row, jumpTo }) {
       : mode
         ? `Watching ${mode}. Click to stop.`
         : 'Notify me about this PR (once)';
-    return html`<span class="watch-split" data-active=${!!mode} data-blocked=${denied}><button type="button" data-tooltip=${tip} aria-label=${`${tip} #${pr.number}`} @click=${(e) => (denied ? blocked(e.currentTarget) : perm === 'default' ? intro(pr, e.currentTarget) : set(pr, mode ? 'off' : 'once', e.currentTarget))}><span class="watch-icon">${bell(mode, denied)}${mode && !denied ? html`<span class="watch-mark">${mode === 'once' ? '1' : loop}</span>` : nothing}</span></button>${
+    return html`<span class="watch-split" data-active=${!!mode} data-blocked=${denied}><button type="button" data-tooltip=${tip} aria-label=${denied ? 'Notifications are blocked. Show how to turn them on.' : mode ? `Watching #${pr.number} ${mode}. Click to stop.` : `Notify me about #${pr.number} once`} @click=${(e) => (denied ? blocked(e.currentTarget) : perm === 'default' ? intro(pr, e.currentTarget) : set(pr, mode ? 'off' : 'once', e.currentTarget))}><span class="watch-icon">${bell(mode, denied)}${mode && !denied ? html`<span class="watch-mark">${mode === 'once' ? '1' : loop}</span>` : nothing}</span></button>${
       perm === 'granted'
         ? html`<button type="button" class="watch-chevron" data-tooltip="Choose alert mode" aria-label="Choose alert mode" aria-haspopup="menu" aria-expanded="false" @keydown=${(
             e,
@@ -220,7 +225,7 @@ export function createWatch({ render, row, jumpTo }) {
   function pulse(id) {
     const entry = row(id);
     if (entry && !matchMedia('(prefers-reduced-motion: reduce)').matches)
-      entry.animate([{ backgroundColor: 'rgba(68,147,248,.34)' }, { backgroundColor: 'transparent' }], {
+      entry.animate([{ backgroundColor: 'rgba(68,147,248,.34)' }, { backgroundColor: 'var(--pr-row-background)' }], {
         duration: 800,
         iterations: 2,
         easing: 'ease-out',
@@ -235,7 +240,7 @@ export function createWatch({ render, row, jumpTo }) {
       const n = new Notification(`#${w.number} ${pr.title}`, {
         tag: w.id,
         silent: true,
-        body: `${messages.join(' · ')}\n${w.mode === 'once' ? `Once: alerts for #${w.number} are now off` : stop ? 'Always: alerts now off' : 'Always: still watching'}`,
+        body: `${messages.join(' · ')}\n${w.mode === 'once' ? `Once: alerts for #${w.number} are now off` : stop ? 'Always: alerts now off' : `Always: still watching #${w.number}`}`,
       });
       const owner = account;
       n.onclick = () => {
