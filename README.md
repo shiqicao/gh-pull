@@ -132,7 +132,7 @@ PRs load in pages of 50, with a 25-second server cache keyed by query and cursor
 
 Labels include the first ten per PR. Reviewers include up to 100 review requests and 100 latest reviews, with a GitHub link when more exist. Check status and counts describe the latest commit's check runs and commit statuses.
 
-Browser storage holds name colors and account-specific viewed PR IDs/timestamps, not PR contents or credentials. Without browser storage, tracking lasts only for the current page. Reading PRs directly on GitHub does not mark them as viewed here.
+Browser storage holds name colors and account-specific viewed PR IDs/timestamps. If you watch a PR, it also stores the repository, PR number, watch mode, and change-detection metadata (event IDs, head SHA, CI and conflict status). It does not store PR bodies, comment text, or credentials. Browser notifications may display the PR title and activity on your lock screen, depending on your OS settings. Without browser storage, tracking lasts only for the current page. Reading PRs directly on GitHub does not mark them as viewed here.
 
 PR results are cached in memory by the local process and cleared when it stops. With the extension, closing the browser leaves the process running; use `gh pull stop` to end it. Automatic refresh runs in the browser, so closing the dashboard stops its polling.
 

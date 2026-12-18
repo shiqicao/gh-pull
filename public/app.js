@@ -1,3 +1,4 @@
+import { createWatch } from './watch.js';
 import { loadPresets } from './quick-presets.js';
 import { createCommentControls } from './comments.js';
 import { installTooltips } from './tooltip.js';
@@ -368,7 +369,14 @@ function jump(id) {
   flashing = entry; entry.classList.add('stack-flash');
   flashTimer = setTimeout(() => { entry.classList.remove('stack-flash'); flashing = null; }, 1600);
 }
-const rowContext = () => ({ jump, groupBy: $('group').value, viewedStore, markViewed, viewerLogin, draftChanges, merges, titleEdits,
+const watch = createWatch({ render, jumpTo(pr) {
+  if (rowElements.has(pr.id)) { jump(pr.id); return; }
+  queryEditor.setValue(`repo:${pr.repo} is:pr ${pr.number}`);
+  appliedQuery = normalizeQuery(queryEditor.value);
+  updateQueryControls(); saveFilters();
+  return load().then(() => jump(pr.id));
+}, row: id => rowElements.get(id)?.entry });
+const rowContext = () => ({ watch, jump, groupBy: $('group').value, viewedStore, markViewed, viewerLogin, draftChanges, merges, titleEdits,
   changeDraftStatus, render, focusTitleControl, createMergeAction, issuePopover, titleEditor, commentControl: commentControls.button, reviewControl: reviewControls.button, reviewerManager: reviewerManager.button, lifecycleControl: lifecycleControls.button, savingPull, nameColors });
 function renderEditorRow(id) {
   const row = rowElements.get(id);
@@ -425,6 +433,7 @@ function render() {
     list.classList.toggle('has-dependency-lanes', !!gutter);
     const entries = stackRows(prs, index).map(node => {
       const entry = rowElements.get(node.pr.id)?.entry ?? element('li', undefined, 'dependency-node');
+      entry.classList.toggle('watch-unseen', watch.unseen.has(node.pr.id));
       entry.dataset.stackKey = node.stackKey;
       entry.classList.toggle('stack-lit', !!node.highlight && node.stackKey === highlightedKey);
       rowElements.set(node.pr.id, { entry, node, gutter });
@@ -445,7 +454,7 @@ function render() {
     focused.focus({ preventScroll: true });
     if (selection) focused.setSelectionRange(...selection);
   }
-  issuePopover.reposition();
+  watch.reconcile(); issuePopover.reposition();
   commentControls.reconcile(activeRows); reviewerManager.reconcile(activeRows, items); reviewControls.reconcile(activeRows); lifecycleControls.reconcile(activeRows);
   results.querySelector('.empty')?.remove();
   if (!count && !loading) results.append(element('p', 'No pull requests found for this query.', 'empty'));
@@ -539,6 +548,7 @@ async function load({ append = false, refresh = false, background = false } = {}
     loadedPages = append ? loadedPages + 1 : pages;
     if (viewerLogin && viewerLogin !== data.viewer) savedViews?.reset({ reload: true });
     viewerLogin = data.viewer;
+    watch.selectAccount(viewerLogin);
     items = mergePullPages(items, data.items, append);
     const complete = !data.pageInfo.hasNextPage && !data.limited;
     items = items.map(p => ({ ...p, dependencySearchComplete: complete }));
