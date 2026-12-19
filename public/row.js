@@ -130,8 +130,8 @@ export function renderRow(node, gutter, ctx) {
         <div class="pr-title-cell">
           <div class="pr-title-heading"><a class="pr-title" href=${url} target="_blank" rel="noopener noreferrer" data-view-pr ${tooltip(html`<span class="title-tooltip-text">${pr.title}</span>`, { align: 'start' })} aria-label=${`${hasUpdates ? 'New updates: ' : ''}${pr.title} (opens in a new tab)`}>${pr.title}</a>
             ${hasUrl ? iconButton({ icon: 'copy', className: 'copy-link', title: 'Copy PR link', label: `Copy link to ${pr.title}`, copy: { text: url, success: 'PR link copied' } }) : nothing}
-            ${ctx.watch?.button(pr)}
             ${own ? iconButton({ icon: 'edit', className: 'edit-title', title: 'Edit PR title', label: `Edit title of ${pr.title}`, disabled: Boolean(titleEdits.get(pr.id)?.saving || merges.get(pr.id)?.saving), onClick: edit }) : nothing}
+            ${ctx.watch?.button(pr)}
           </div>
           <div class="pr-branch-line">
             ${pr.branch ? html`<button class="branch-copy" type="button" data-tooltip=${`Copy branch name: ${pr.branch}`} aria-label=${`Copy branch name: ${pr.branch}`}

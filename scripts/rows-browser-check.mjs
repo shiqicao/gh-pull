@@ -28,6 +28,18 @@ async function fixture(t) {
   };
 }
 
+test('resting copy and edit controls stay adjacent when the trailing watch bell appears', async t => {
+  const { page } = await fixture(t);
+  const row = page.locator('[data-pr-id="pr-1"]');
+  await row.locator('.copy-link + .edit-title + .watch-split').waitFor({ state: 'attached' });
+  const pencil = row.locator('.edit-title'), bell = row.locator('.watch-split');
+  assert.equal(await bell.isVisible(), false);
+  const resting = await pencil.boundingBox();
+  await pencil.hover();
+  assert.equal(await bell.isVisible(), true);
+  assert.deepEqual(await pencil.boundingBox(), resting);
+});
+
 test('rows, focus and per-row rails survive refresh and changed rows update in place', async t => {
   const f = await fixture(t), { page } = f;
   await page.evaluate(() => {
