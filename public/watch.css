@@ -1,0 +1,42 @@
+@font-face {
+  font-family: 'Watch Inter';
+  src: url('/fonts/Inter-watch-latin.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+.pr-title-heading { gap: 4px; }
+.pr-title-heading .copy-link { flex: none; width: 24px; height: 24px; }
+.watch-split, .watch-icon { position: relative; flex: none; display: inline-flex; align-items: center; }
+.watch-split { visibility: hidden; }
+.dependency-node:is(:hover,:focus-within) .watch-split, .watch-split[data-active=true], .watch-split:has([aria-expanded=true]) { visibility: visible; }
+@media (hover:none) { .watch-split { visibility: visible; } }
+.watch-split button { box-sizing: border-box; display: flex; justify-content: center; align-items: center; width: 24px; height: 24px; min-width: 0; min-height: 0; padding: 0; border: none; border-radius: 4px; background: transparent; color: var(--color-subtle); cursor: pointer; }
+.watch-split[data-active=true][data-blocked=false] button:first-child { color: var(--color-accent); }
+.watch-split .watch-chevron { width: 16px; }
+.watch-mark { position: absolute; right: -4px; bottom: -3px; width: 10px; height: 10px; border-radius: 50%; background: var(--color-accent); color: var(--color-on-accent); font-family: Arial, sans-serif; font-size: 8px; font-weight: 800; line-height: 10px; text-align: center; display: grid; place-items: center; box-shadow: 0 0 0 1.5px var(--pr-row-background, var(--color-page)); }
+#watch-pill { font-size: 12px; padding: 3px 10px; border-radius: 999px; min-height: 0; color: var(--color-subtle); border: 1px solid light-dark(#d1d9e0,#30363d); background: transparent; }
+#watch-pill:not([hidden]) { display: inline-flex; align-items: center; gap: 6px; font: 12px/normal "Watch Inter", system-ui, sans-serif; }
+#watch-pill svg { width: 14px; height: 14px; stroke-width: 1.5; }
+#watch-pill:not(.active) { color: light-dark(#59636e,#6e7681); }
+#watch-pill.active { color: var(--color-accent-strong); border-color: rgba(56,139,253,.45); background: rgba(56,139,253,.1); }
+.watch-unseen { box-shadow: inset 3px 0 0 #4493f8; }
+.watch-panel { position: fixed; inset: auto; margin: 0; box-sizing: border-box; width: 300px; max-width: calc(100vw - 8px); max-height: calc(100vh - 8px); overflow: auto; padding: 14px; background: var(--color-surface); color: var(--color-text); border: 1px solid var(--color-border); border-radius: 8px; box-shadow: 0 8px 24px rgba(1,4,9,.6); font: 13px/normal "Watch Inter", system-ui, sans-serif; white-space: normal; }
+.watch-panel:popover-open { display: flex; flex-direction: column; gap: 10px; }
+.watch-panel > span { line-height: 1.5; color: light-dark(#424a53,#c9d1d9); }
+.watch-panel strong { font-size: 13.5px; }
+.watch-panel small { color: var(--color-subtle); font-size: 12px; line-height: 1.45; }
+.watch-choices { display: flex; gap: 8px; }
+.watch-panel button { background: var(--color-control); color: var(--color-text); border: 1px solid var(--color-border); border-radius: 6px; font: inherit; cursor: pointer; }
+.watch-choices button { flex: 1; min-height: 32px; }
+.watch-choices button:first-child { background: #1f6feb; border-color: #4493f8; color: white; font-weight: 600; }
+.watch-panel[data-kind=modes] { width: 292px; padding: 6px; gap: 2px; }
+.watch-panel [role=menuitemradio] { display: flex; align-items: flex-start; gap: 8px; min-height: 44px; padding: 8px 10px; text-align: left; border: 0; background: transparent; }
+.watch-panel [role=menuitemradio] b { font-weight: 600; }
+.watch-panel [role=menuitemradio] small { line-height: 1.4; }
+.watch-panel [aria-checked=true] { background: rgba(56,139,253,.15); }
+.watch-panel [role=menuitemradio] i { width: 14px; flex: none; color: var(--color-accent); }
+.watch-panel [role=menuitemradio] span { display: flex; flex-direction: column; gap: 2px; }
+.watch-note { margin: 4px 6px; padding-top: 8px; border-top: 1px solid light-dark(#d1d9e0,#30363d); }
+.watch-panel[data-kind=blocked] { width: 320px; gap: 8px; }
+.watch-panel ol { color: light-dark(#424a53,#c9d1d9); margin: 0; padding-left: 18px; line-height: 1.55; }
+.watch-panel .got-it { align-self: flex-end; min-height: 28px; padding: 0 12px; }

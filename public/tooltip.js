@@ -30,7 +30,7 @@ function showOnFocus(owner) {
 }
 function show(owner) {
   cancelTimers();
-  if (!owner.element.isConnected) return;
+  if (!owner.element.isConnected || document.querySelector('.watch-panel:popover-open')) return;
   if (!popup) {
     popup = createPopover({ id: 'row-tooltip', className: 'row-tooltip', role: 'tooltip', mode: 'manual', align: 'end', maxWidth: 384 });
     popup.panel.addEventListener('pointerenter', cancelHide);

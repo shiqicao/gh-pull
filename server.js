@@ -114,7 +114,7 @@ export function createApp({ savedViews = createSavedViewsStore(), list = createG
         return send(200, await cachedRequest(cache, `repositories:${JSON.stringify(scope)}`,
           () => activeList.repositories(scope), { ttl: 5 * 60_000 }));
       }
-      if (['/api/pulls/readiness', '/api/pulls/status', '/api/pulls/review-counts'].includes(url.pathname)) {
+      if (['/api/pulls/watch', '/api/pulls/readiness', '/api/pulls/status', '/api/pulls/review-counts'].includes(url.pathname)) {
         return await handleStatus(url, activeList, cache, send);
       }
       if (url.pathname === '/api/pulls') {
@@ -152,7 +152,7 @@ function handleEvents(res, cache, subscribers) {
 async function handleStatus(url, activeList, cache, send) {
   const ids = url.searchParams.getAll('id');
   if (!ids.length || ids.length > 50 || ids.some(id => !id.trim() || id.length > 200)) return send(400, { error: 'Provide 1–50 valid PR IDs.' });
-  const kind = url.pathname.endsWith('/review-counts') ? 'reviewCounts' : url.pathname.endsWith('/status') ? 'status' : 'mergeReadiness';
+  const kind = url.pathname.endsWith('/watch') ? 'watch' : url.pathname.endsWith('/review-counts') ? 'reviewCounts' : url.pathname.endsWith('/status') ? 'status' : 'mergeReadiness';
   if (!activeList[kind]) return send(200, { items: [] });
   const key = `${kind}:${JSON.stringify([...new Set(ids)].sort())}`;
   return send(200, await cachedRequest(cache, key, async () => {

@@ -271,6 +271,29 @@ export function createGitHub(options = {}) {
     return { items: await normalizeAll(data.nodes, data.viewer.login) };
   };
 
+  list.watch = async ids => {
+    const data = await graphql(`query WatchPulls($ids:[ID!]!) {
+      viewer { login } nodes(ids:$ids) { ... on PullRequest {
+        id title state mergeable headRefOid commits(last:1){ nodes { commit { statusCheckRollup { state } } } }
+        timelineItems(last:50,itemTypes:[PULL_REQUEST_REVIEW,PULL_REQUEST_REVIEW_THREAD,ISSUE_COMMENT,READY_FOR_REVIEW_EVENT,CLOSED_EVENT,MERGED_EVENT]) { nodes {
+          __typename
+          ... on PullRequestReviewThread { comments(first:1) { nodes { id createdAt author { login __typename } } } }
+          ... on PullRequestReview { id submittedAt state author { login __typename } }
+          ... on IssueComment { id createdAt author { login __typename } }
+          ... on ReadyForReviewEvent { id createdAt actor { login __typename } }
+          ... on ClosedEvent { id createdAt actor { login __typename } }
+          ... on MergedEvent { id createdAt actor { login __typename } }
+        } }
+      } }
+    }`, { ids });
+    return { viewer: data.viewer.login, items: data.nodes.filter(Boolean).map(pr => ({
+      id: pr.id, title: pr.title, state: pr.state, mergeable: pr.mergeable, head: pr.headRefOid,
+      ci: pr.commits.nodes[0]?.commit.statusCheckRollup?.state,
+      events: pr.timelineItems.nodes.filter(Boolean).flatMap(e => e.comments?.nodes ?? [e])
+        .map(e => ({ id: e.id, at: e.submittedAt ?? e.createdAt, type: e.__typename ?? 'Thread',
+          state: e.state, actor: (e.actor ?? e.author)?.login, bot: (e.actor ?? e.author)?.__typename === 'Bot' })),
+    })) };
+  };
   list.reviewCounts = async ids => {
     const data = await graphql(`query ReviewCountVersions($ids: [ID!]!) {
       nodes(ids: $ids) { ... on PullRequest { id updatedAt totalCommentsCount } }
