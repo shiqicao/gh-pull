@@ -76,18 +76,43 @@ test('commit link highlights only head changes after a visit', async t => {
 });
 
 test('conflicting PRs link to resolution in place of merge and update after refresh', async t => {
-  const f = await fixture(t, { hasConflicts: true, canMerge: false });
+  const f = await fixture(t, { hasConflicts: true, canMerge: false, baseBranch: 'release/next' });
   await f.open();
   const resolve = f.page.locator('.conflict-action');
-  assert.equal(await resolve.textContent(), 'Resolve conflict');
-  assert.equal(await resolve.getAttribute('href'), 'https://github.com/example/dashboard/pull/1/conflicts');
-  assert.equal(await resolve.getAttribute('target'), '_blank');
+  await resolve.focus(); await resolve.press('Enter');
+  const panel = f.page.locator('#conflict-actions:popover-open');
+  const link = panel.getByRole('menuitem', { name: /^Resolve on GitHub/ });
+  assert.equal(await link.getAttribute('href'), 'https://github.com/example/dashboard/pull/1/conflicts');
+  assert.equal(await link.getAttribute('target'), '_blank');
+  const prompt = await panel.locator('pre').textContent();
+  for (const value of ['PR #1', 'example/dashboard', 'Improve keyboard navigation', 'feature/keyboard', 'release/next', '--force-with-lease']) assert.ok(prompt.includes(value));
+  await f.page.evaluate(() => { window.failClipboard = true; });
+  await panel.getByRole('menuitem', { name: /^Copy agent prompt/ }).click();
+  await panel.getByText(/Could not copy/).waitFor();
+  await f.page.evaluate(() => { window.failClipboard = false; });
+  await panel.getByRole('menuitem', { name: /^Could not copy/ }).click();
+  await panel.getByText('✓ Copied to clipboard').waitFor();
+  assert.equal(await f.page.evaluate(() => window.copiedText), prompt);
+  // Refresh without a pointer click, as a background poll would.
+  await f.page.evaluate(() => document.querySelector('#refresh').click());
+  await f.page.waitForFunction(() => !document.querySelector('#refresh').disabled);
+  assert.ok(await panel.getByText('✓ Copied to clipboard').isVisible());
+  await panel.waitFor({ state: 'hidden' });
   assert.equal(await f.page.locator('.merge-action').count(), 0);
   f.laterUpdate({ hasConflicts: false, canMerge: true });
   await f.refresh();
   assert.equal(await resolve.count(), 0);
   assert.equal(await f.page.locator('.merge-action').count(), 1);
-  for (const changes of [{ status: 'MERGED' }, { status: 'DRAFT' }, { status: 'OPEN', author: 'bob' }]) {
+  f.laterUpdate({ status: 'OPEN', author: 'bob', hasConflicts: true }); await f.refresh();
+  await resolve.click();
+  await f.page.mouse.click(1, 1);
+  await panel.waitFor({ state: 'hidden' });
+  await resolve.click();
+  await panel.getByRole('menuitem').first().press('End');
+  assert.equal(await link.evaluate(el => el === document.activeElement), true);
+  await link.press('Escape');
+  assert.equal(await resolve.evaluate(el => el === document.activeElement), true);
+  for (const changes of [{ status: 'MERGED' }, { status: 'DRAFT' }]) {
     f.laterUpdate({ ...changes, hasConflicts: true, canMerge: false });
     await f.refresh();
     assert.equal(await resolve.count(), 0);

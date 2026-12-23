@@ -1,3 +1,13 @@
+export function conflictPrompt({ number, repo, title, branch, baseBranch, branchRepository }) {
+  const fork = branchRepository && branchRepository.toLowerCase() !== repo.toLowerCase() ? ` (head: ${branchRepository})` : '';
+  return `Resolve the merge conflicts on PR #${number} in ${repo}${fork}: ${JSON.stringify(title)}.
+1. git fetch origin, then check out ${branch}.
+2. Update it from origin/${baseBranch} (rebase; merge instead if others push to this branch).
+3. Resolve each conflict, keeping the intent of both sides. Ask me if a conflict is ambiguous.
+4. Run the build, tests and linters, and fix anything the update broke.
+5. Push (--force-with-lease after a rebase) and summarize what you chose in each conflicted file.`;
+}
+
 export const labels = {
   OPEN: 'Open', DRAFT: 'Draft', MERGED: 'Merged', CLOSED: 'Closed',
   SUCCESS: 'Checks passed', FAILURE: 'Checks failed', ERROR: 'Checks error',
