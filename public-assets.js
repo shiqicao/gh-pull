@@ -15,6 +15,7 @@ export const publicAssets = [
   ['vendor/svg.js', 'text/javascript'],
   ['vendor/svg.LICENSE.txt', 'text/plain'],
   ['controls.js', 'text/javascript'],
+  ['conflicts.js', 'text/javascript'],
   ['popover.js', 'text/javascript'],
   ['tooltip.js', 'text/javascript'],
   ['hovercard.js', 'text/javascript'],

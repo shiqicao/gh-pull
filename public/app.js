@@ -7,11 +7,12 @@ import { createSavedViews } from './saved-views.js';
 import { createReviewCountsLoader } from './review-counts.js';
 import { actionButton, formField, formError, formActions } from './controls.js';
 import { html, render as renderTemplate, repeat, nothing } from './vendor/lit-html.js';
-import { githubUrl, usernameLink, repositoryLink } from './templates.js';
+import { usernameLink, repositoryLink } from './templates.js';
 import { renderRow } from './row.js';
 import { stackIndex, stackRows } from './dependencies.js';
 import { createPollingSchedule, createBackgroundRefresh, pendingPulls } from './polling.js';
 import { createViewedStore, createGroupStateStore, createLatestRequest, mergePullPages, createMergedStore, createPendingChanges } from './state.js';
+import { createConflictActions } from './conflicts.js';
 import { createIssuePopover } from './issues.js';
 import { createLifecycleControls } from './lifecycle.js';
 import { createReviewControls } from './reviews.js';
@@ -46,6 +47,7 @@ const mergedStore = createMergedStore();
 const mergeSelections = new Map();
 const polling = createPollingSchedule();
 const issuePopover = createIssuePopover({ onClose: () => polling.invalidate() });
+const conflictActions = createConflictActions(markViewed);
 let loadedPages = 1;
 let authenticated = false;
 const backgroundRefresh = createBackgroundRefresh({
@@ -128,8 +130,7 @@ window.addEventListener('pagehide', () => {
 // Keep conflict resolution, merge availability, and app-access messaging together.
 function createMergeAction(pr, prUrl) {
   if (pr.status !== 'OPEN' || !isOwn(pr, viewerLogin)) return nothing;
-  if (pr.hasConflicts) return prUrl ? html`<a class="badge review_required conflict-action" href=${githubUrl(prUrl, 'conflicts')}
-    target="_blank" rel="noopener noreferrer" data-view-pr data-tooltip="Resolve merge conflicts on GitHub (opens in a new tab)">Resolve conflict</a>` : nothing;
+  if (pr.hasConflicts) return prUrl ? conflictActions.button(pr) : nothing;
   if (!pr.canMerge) return nothing;
   const methods = (pr.mergeMethods ?? [pr.mergeMethod]).filter(method => mergeLabels[method]);
   if (!methods.length) return nothing;
@@ -452,6 +453,8 @@ function render() {
     focused.focus({ preventScroll: true });
     if (selection) focused.setSelectionRange(...selection);
   }
+  if (conflictActions.popover.isOpen && !document.querySelector('.conflict-action[aria-expanded="true"]')) conflictActions.popover.close();
+  conflictActions.popover.reposition();
   watch.reconcile(); issuePopover.reposition();
   commentControls.reconcile(activeRows); reviewerManager.reconcile(activeRows, items); reviewControls.reconcile(activeRows); lifecycleControls.reconcile(activeRows);
   results.querySelector('.empty')?.remove();
@@ -517,7 +520,7 @@ async function load({ append = false, refresh = false, background = false } = {}
       for (const group of groupCache.values()) group.section.remove();
       groupCache.clear();
       queryEditor?.clearRepositoryCache();
-      issuePopover.close(); reviewerManager.reset(); reviewControls.reset(); lifecycleControls.reset(); commentControls.reset();
+      issuePopover.close(); conflictActions.popover.close(); reviewerManager.reset(); reviewControls.reset(); lifecycleControls.reset(); commentControls.reset();
       mergedStore.clear();
       $('mutation-notice').hidden = true; $('mutation-notice').textContent = '';
       pendingChanges.clear(); mergeSelections.clear();

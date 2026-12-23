@@ -132,6 +132,7 @@ export function renderRow(node, gutter, ctx) {
             ${hasUrl ? iconButton({ icon: 'copy', className: 'copy-link', title: 'Copy PR link', label: `Copy link to ${pr.title}`, copy: { text: url, success: 'PR link copied' } }) : nothing}
             ${own ? iconButton({ icon: 'edit', className: 'edit-title', title: 'Edit PR title', label: `Edit title of ${pr.title}`, disabled: Boolean(titleEdits.get(pr.id)?.saving || merges.get(pr.id)?.saving), onClick: edit }) : nothing}
             ${ctx.watch?.button(pr)}
+            ${pr.hasConflicts ? createMergeAction(pr, hasUrl ? url : null) : nothing}
           </div>
           <div class="pr-branch-line">
             ${pr.branch ? html`<button class="branch-copy" type="button" data-tooltip=${`Copy branch name: ${pr.branch}`} aria-label=${`Copy branch name: ${pr.branch}`}
@@ -140,7 +141,7 @@ export function renderRow(node, gutter, ctx) {
             ${hasUrl && Number.isInteger(pr.commitCount) ? html`<a class=${`pr-commits${commitChange !== null ? ' changed' : ''}`} href=${githubUrl(pr.url, 'commits')} target="_blank" rel="noopener noreferrer" data-view-pr data-tooltip=${commitHint} aria-label=${`${commitLabel}: ${commitHint} (opens in a new tab)`}>${commitLabel}${commitChange === null ? '' : commitChange > 0 ? ` (+${commitChange})` : ' ↻'}</a>` : nothing}</span>
           </div>
           ${ctx.groupBy !== 'author' ? html`<div class="pr-author">${author(pr.author)}</div>` : nothing}
-          <div class="pr-extras">${dependency(node, ctx)}${createMergeAction(pr, hasUrl ? url : null)}${issuePopover.button(pr)}${pr.labels.map(label => badge(label, 'label'))}</div>
+          <div class="pr-extras">${dependency(node, ctx)}${pr.hasConflicts ? nothing : createMergeAction(pr, hasUrl ? url : null)}${issuePopover.button(pr)}${pr.labels.map(label => badge(label, 'label'))}</div>
         </div>
       </div>
       ${metadata(pr, ctx)}

@@ -76,12 +76,24 @@ test('commit link highlights only head changes after a visit', async t => {
 });
 
 test('conflicting PRs link to resolution in place of merge and update after refresh', async t => {
-  const f = await fixture(t, { hasConflicts: true, canMerge: false });
+  const f = await fixture(t, { hasConflicts: true, canMerge: false, baseBranch: 'release/next' });
   await f.open();
   const resolve = f.page.locator('.conflict-action');
-  assert.equal(await resolve.textContent(), 'Resolve conflict');
-  assert.equal(await resolve.getAttribute('href'), 'https://github.com/example/dashboard/pull/1/conflicts');
-  assert.equal(await resolve.getAttribute('target'), '_blank');
+  await resolve.focus(); await resolve.press('Enter');
+  const panel = f.page.locator('#conflict-actions:popover-open');
+  const link = panel.getByRole('link', { name: 'Resolve on GitHub' });
+  assert.equal(await link.getAttribute('href'), 'https://github.com/example/dashboard/pull/1/conflicts');
+  assert.equal(await link.getAttribute('target'), '_blank');
+  const prompt = await panel.locator('pre').textContent();
+  for (const value of ['PR #1', 'example/dashboard', 'Improve keyboard navigation', 'feature/keyboard', 'release/next', '--force-with-lease']) assert.ok(prompt.includes(value));
+  await f.page.evaluate(() => { window.failClipboard = true; });
+  await panel.getByRole('button', { name: 'Copy agent prompt' }).click();
+  await panel.getByText(/Could not copy/).waitFor();
+  await f.page.evaluate(() => { window.failClipboard = false; });
+  await panel.getByRole('button', { name: 'Copy agent prompt' }).click();
+  await panel.getByText('✓ Copied to clipboard').waitFor();
+  assert.equal(await f.page.evaluate(() => window.copiedText), prompt);
+  await panel.waitFor({ state: 'hidden' });
   assert.equal(await f.page.locator('.merge-action').count(), 0);
   f.laterUpdate({ hasConflicts: false, canMerge: true });
   await f.refresh();

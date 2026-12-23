@@ -692,6 +692,9 @@ input:focus, select:focus, textarea:focus {
   font-size: var(--font-size-body);
 }
 .anchored-popover.measuring { display: block; visibility: hidden; pointer-events: none; }
+#conflict-actions pre { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; margin-bottom: 0; }
+#conflict-actions a { display: inline-block; margin-inline-start: 8px; }
+#conflict-actions [role="status"]:empty { margin-block: 8px; }
 .issue-popover h2 { margin: 0 0 8px; font-size: var(--font-size-body); }
 .issue-list { list-style: none; margin: 0; padding: 0; }
 .issue-list li { display: flex; gap: 8px; padding: 8px 0; }
