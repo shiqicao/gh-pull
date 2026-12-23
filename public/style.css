@@ -692,9 +692,34 @@ input:focus, select:focus, textarea:focus {
   font-size: var(--font-size-body);
 }
 .anchored-popover.measuring { display: block; visibility: hidden; pointer-events: none; }
-#conflict-actions pre { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; margin-bottom: 0; }
-#conflict-actions a { display: inline-block; margin-inline-start: 8px; }
-#conflict-actions [role="status"]:empty { margin-block: 8px; }
+.conflict-action {
+  display: inline-flex; flex: none; align-items: center; gap: 4px; height: 22px; padding: 0 6px;
+  font: inherit; font-size: 11px; border-radius: 4px; color: light-dark(#754d00, #e3b341);
+  border: 1px solid #9e6a03; background: rgb(210 153 34 / 8%); cursor: pointer;
+}
+#conflict-actions {
+  width: 360px; box-sizing: border-box; padding: 6px; border-radius: 8px;
+  background: var(--color-surface); box-shadow: 0 8px 24px rgb(1 4 9 / 60%);
+  font-size: 13px; font-weight: 400; overflow-wrap: anywhere;
+}
+#conflict-actions:popover-open, #conflict-actions.measuring { display: flex; flex-direction: column; gap: 2px; }
+.conflict-heading, #conflict-actions [role="menuitem"] > span { display: flex; flex-direction: column; gap: 2px; }
+.conflict-heading { padding: 8px 10px 10px; margin-bottom: 4px; border-bottom: 1px solid var(--color-border); color: light-dark(#754d00, #e3b341); }
+.conflict-heading small, #conflict-actions pre { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+#conflict-actions [role="menuitem"] {
+  display: flex; gap: 10px; align-items: flex-start; min-height: 44px; padding: 8px 10px; font: inherit;
+  text-align: left; border: 0; border-radius: 6px; color: inherit; background: transparent; text-decoration: none; cursor: pointer;
+}
+#conflict-actions [role="menuitem"]:is(:hover, :focus-visible) { background: var(--color-hover); }
+#conflict-actions small { font-size: 12px; line-height: 1.4; color: light-dark(#59636e, #8b949e); }
+#conflict-actions svg { width: 16px; height: 16px; margin-top: 1px; flex: none; color: light-dark(#59636e, #8b949e); fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+#conflict-actions svg.external { width: 11px; height: 11px; }
+#conflict-actions .copied { color: light-dark(#116329, #56d364); }
+#conflict-actions pre {
+  margin: 0 10px 6px 36px; padding: 8px 10px; max-height: 88px; overflow: hidden; border-radius: 6px;
+  border: 1px solid var(--color-divider); background: var(--color-page); color: light-dark(#59636e, #8b949e);
+  font-size: 11px; line-height: 1.45; white-space: pre-wrap;
+}
 .issue-popover h2 { margin: 0 0 8px; font-size: var(--font-size-body); }
 .issue-list { list-style: none; margin: 0; padding: 0; }
 .issue-list li { display: flex; gap: 8px; padding: 8px 0; }

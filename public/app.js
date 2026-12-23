@@ -92,7 +92,7 @@ function updateRefreshButton() {
 }
 
 function savingPull(id) { return pendingChanges.isSaving(id); }
-function protectedPull(id) { return pendingChanges.isProtected(id) || issuePopover.pullId === id; }
+function protectedPull(id) { return pendingChanges.isProtected(id) || issuePopover.pullId === id || conflictActions.popover.pullId === id; }
 function responseError(response, data, fallback) {
   const error = new Error(data.error || fallback);
   error.retryAfter = Number(response.headers.get('Retry-After')) || 0;
@@ -128,10 +128,9 @@ window.addEventListener('pagehide', () => {
 });
 
 // Keep conflict resolution, merge availability, and app-access messaging together.
-function createMergeAction(pr, prUrl) {
+function createMergeAction(pr) {
   if (pr.status !== 'OPEN' || !isOwn(pr, viewerLogin)) return nothing;
-  if (pr.hasConflicts) return prUrl ? conflictActions.button(pr) : nothing;
-  if (!pr.canMerge) return nothing;
+  if (pr.hasConflicts || !pr.canMerge) return nothing;
   const methods = (pr.mergeMethods ?? [pr.mergeMethod]).filter(method => mergeLabels[method]);
   if (!methods.length) return nothing;
   if (!methods.includes(mergeSelections.get(pr.id))) mergeSelections.delete(pr.id);
@@ -376,7 +375,7 @@ const watch = createWatch({ render, jumpTo(pr) {
   window.open(`https://github.com/${pr.repo.split('/').map(encodeURIComponent).join('/')}/pull/${encodeURIComponent(pr.number)}`, '_blank', 'noopener,noreferrer');
 }, row: id => rowElements.get(id)?.entry });
 const rowContext = () => ({ watch, jump, groupBy: $('group').value, viewedStore, markViewed, viewerLogin, draftChanges, merges, titleEdits,
-  changeDraftStatus, render, focusTitleControl, createMergeAction, issuePopover, titleEditor, commentControl: commentControls.button, reviewControl: reviewControls.button, reviewerManager: reviewerManager.button, lifecycleControl: lifecycleControls.button, savingPull, nameColors });
+  changeDraftStatus, render, focusTitleControl, createMergeAction, conflictActions, issuePopover, titleEditor, commentControl: commentControls.button, reviewControl: reviewControls.button, reviewerManager: reviewerManager.button, lifecycleControl: lifecycleControls.button, savingPull, nameColors });
 function renderEditorRow(id) {
   const row = rowElements.get(id);
   if (row) renderTemplate(renderRow(row.node, row.gutter, rowContext()), row.entry);
