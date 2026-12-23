@@ -2,6 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { conflictPrompt } from '../public/model.js';
 
+test('fork prompt identifies the head repository and keeps multiline titles on the metadata line', () => {
+  const pr = { number: 4, repo: 'org/app', branchRepository: 'contributor/app', title: 'Fix "focus"\nfor menus', branch: 'topic', baseBranch: 'develop' };
+  const [header, ...steps] = conflictPrompt(pr).split('\n');
+  assert.equal(header, `Resolve the merge conflicts on PR #4 in org/app (head: contributor/app): ${JSON.stringify(pr.title)}.`);
+  assert.equal(steps.length, 5);
+  assert.doesNotMatch(conflictPrompt({ ...pr, branchRepository: 'Org/App' }), /\(head:/);
+});
+
 test('conflict prompt uses this PR and its actual base, not the default branch', () => {
   const prompt = conflictPrompt({ number: 321, repo: 'org/project', title: 'Fix A & B', branch: 'fix/a-b', baseBranch: 'release/4' });
   assert.deepEqual(prompt.split('\n'), [
